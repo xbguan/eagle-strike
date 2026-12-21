@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>鹰翼突袭 · EAGLE STRIKE</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#fff;font-family:"PingFang SC","Microsoft YaHei",sans-serif;--amber:#ffb432;--ink:#071d2a}
+body{background:#02141e;overflow:hidden;user-select:none;margin:0;touch-action:none}
+[hidden]{display:none!important}
+#stage,canvas,#shade,#home,#combat,#dialog{position:absolute;inset:0;width:100%;height:100%}
+#stage{margin:auto;max-width:200dvh;max-height:210.5263vw;overflow:hidden;background:#063d55;container-type:size}
+canvas{pointer-events:none}
+#shade{background:linear-gradient(90deg,#0f161bf5 0%,#101a20b5 26%,transparent 60%),linear-gradient(0deg,#080e15c4,transparent 27%,transparent 76%,#38281725);pointer-events:none}
+button{cursor:pointer;color:inherit;font:inherit;border:none;background:none;padding:0;touch-action:manipulation}
+button:focus-visible{outline:3px solid white;outline-offset:5px}
+svg{display:block;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9;width:1.22em;height:1.22em}
+#tools{position:absolute;top:4cqh;right:3cqw;display:flex;gap:12px}
+.round{display:grid;place-items:center;background:#051e32ad;border:1px solid #d5f8ff60;border-radius:50%;width:clamp(36px,5.6cqh,56px);aspect-ratio:1;font-size:clamp(16px,2.45cqh,25px);box-shadow:0 3px 9px #00111c22}
+#difficulty{padding:0 .9em;background:#051e32d6;color:#ffe3a4;font-family:inherit;font-size:clamp(13px,1.95cqh,19px);font-weight:600;border:1px solid #d5f8ff60;border-radius:2em;cursor:pointer;color-scheme:dark}
+.round:hover{background:#104263}
+#menu h1{color:#f5edda;-webkit-text-stroke:.009em currentColor;font-weight:700}
+#menu{position:absolute;top:48%;transform:translateY(-50%);left:7.4cqw;font-size:min(7.8cqw,12cqh)}
+.brand{display:flex;align-items:center;color:var(--amber);font:italic 900 .247em/1 "Arial Black",Arial,sans-serif;letter-spacing:.21em;gap:.6em;margin-left:.36em}
+.brand svg{width:3.2em;height:1.7em;fill:currentColor;stroke:none}
+h1,h2{margin:.06em 0 .38em;font-size:1em;font-weight:1000;letter-spacing:.035em;line-height:1.18;transform:skew(-10deg);-webkit-text-stroke:.032em currentColor;text-shadow:0 .035em 0 #928a77,0 .065em 0 #292821,0 .105em .15em #12120fa8}
+#mission{font-size:clamp(16px,.243em,33px);font-weight:750;display:flex;align-items:center;gap:.8em;letter-spacing:.1em;margin-left:.3em}
+#mission b{font:italic 900 .83em Arial;letter-spacing:.08em;color:var(--amber);border-right:2px solid #ffffff60;padding-right:1em}
+#home p{margin:.67em 0 0 .48em;font-size:clamp(13px,.175em,23px);color:#d6e7f1;letter-spacing:.04em}
+.launch{position:relative;display:flex;align-items:center;justify-content:center;gap:1.2em;transform:skew(-11deg);border:1px solid #ffe493;background:linear-gradient(#ffca50,#ff9d13);box-shadow:0 5px #bd580c,0 10px 24px #02152380;color:#152633;font-size:clamp(19px,3.1cqh,38px);line-height:1;font-weight:900;letter-spacing:.12em;padding:.8em 1.52em .83em 1.82em}
+.launch:hover{filter:brightness(1.12);translate:0 -2px}
+.launch:active{translate:0 3px}
+.launch svg{stroke-width:3;width:1.03em;height:1.03em}
+#start{margin:1.86em 0 0 .45em}
+#guide{position:absolute;bottom:5.5%;left:7.8%;display:flex;gap:2em;font-size:clamp(13px,1.85cqh,22px);color:#e9f6ff}
+#guide span{display:flex;align-items:center;gap:.55em}
+#guide svg{width:1.4em;height:1.4em;color:#ffcc6b}
+.touch{display:none!important}
+#combat{cursor:crosshair;background:linear-gradient(#00132588,transparent 16%,transparent 85%,#0419294a)}
+#hud{position:absolute;top:4cqh;left:3%;display:grid;gap:.5em;font:italic 900 clamp(20px,3.3cqh,36px)/1 Arial;letter-spacing:.075em;text-shadow:0 2px 4px #001823}
+#health{display:flex;gap:3px;transform:skew(-14deg);margin-left:.1em}
+#health i{display:block;background:#59f4b0;height:.36em;width:.88em;box-shadow:0 0 0 2px #07273999}
+#health i.empty{background:#00192888}
+#route{position:absolute;top:4.7%;width:31%;left:34.5%;font-size:clamp(13px,1.9cqh,20px);text-align:center;font-weight:700;text-shadow:0 1px 4px #001222;letter-spacing:.1em}
+#radio{display:inline-block;margin-top:.5em;color:#ffdf95;background:linear-gradient(90deg,#081d2a00,#081d2aeb 15% 85%,#081d2a00);padding:.33em 1.8em;font-weight:800}
+#radio:empty{display:none}
+#route.battery{top:21.5%;left:3%;width:24.5%;letter-spacing:.04em}
+#route.battery.right{left:72.5%}
+#route.battery #radio{box-sizing:border-box;max-width:100%;font-size:.94em;padding:.33em .7em}
+#track{position:relative;box-shadow:0 1px 4px #00152799}
+#track i{position:absolute;top:-35%;height:170%;width:2px;background:#ffe8a7;box-shadow:0 0 2px #07131f}
+#track.boss i{display:none}
+#track.boss:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 49.65%,#281a15 49.65% 50.35%,transparent 50.35%)}
+#track.final:before{content:'';position:absolute;top:0;bottom:0;width:.7%;left:24%;background:#281a15}
+#health.critical i:not(.empty){background:#ff8067;box-shadow:0 0 0 2px #512617,0 0 8px #ff643688}
+#track{background:#001f32ac;border:1px solid #fff6;margin-top:.5em;height:.43em;transform:skew(-15deg)}
+#bar{height:100%;background:#ffbf39;transform-origin:left;will-change:transform}
+#track.boss #bar{background:#ff5738}
+#bomb{position:absolute;bottom:4%;right:3%;display:flex;align-items:center;gap:.4em;border-radius:3em;color:#ffd779;background:#071926cb;border:1px solid #ffca55aa;font:italic bold clamp(18px,2.7cqh,30px) Arial;padding:.65em .9em}
+#bomb svg{fill:currentColor;stroke:none}
+#bomb.overlap{opacity:.32}
+#bomb:disabled{color:#a2b4c1;border-color:#bbceda55}
+#dialog{display:grid;place-content:center;justify-items:center;background:#00172cbe;text-align:center}
+h2{font-size:min(8cqw,9cqh);margin:0}
+#medals{display:flex;gap:min(4cqw,6cqh);margin-top:3cqh;color:#a1b2b6;font-size:clamp(12px,1.9cqh,21px)}
+#medals b{display:block;font-size:clamp(24px,6cqh,62px);line-height:1.28}
+#medals .earned{color:#ffe4ab}
+#medals .earned b{color:#ffbd40;text-shadow:0 2px #9e4e12,0 0 26px #e6703975}
+#report{max-width:94cqw;font-variant-numeric:tabular-nums;font-size:clamp(16px,2.3cqh,28px);letter-spacing:.08em;margin:2.2em 0}
+#choices{display:flex;gap:2em;margin-top:2em;font-size:clamp(14px,2cqh,22px);color:#d2ebf9}
+#choices button{border-bottom:1px solid #d2ebf980;padding-bottom:.25em}
+#condition,#pilot{font-style:normal}
+#debrief{color:#ffcd73;font-size:clamp(12px,2.1cqh,26px);letter-spacing:.16em;font-weight:700;margin-bottom:1.4em}
+#challenge{font:600 clamp(11px,1.7cqh,18px)/1.5 "PingFang SC",sans-serif;color:#f8f3df;letter-spacing:.02em;text-shadow:0 1px 3px #000,1px 0 5px #000}
+#power{font:700 clamp(11px,1.9cqh,18px)/1.3 "PingFang SC",sans-serif;letter-spacing:.04em;color:#abf4ff;text-shadow:0 1px 3px #001b32,0 0 5px #001425}
+#power:empty{display:none}
+#challenge.done{color:#ffda7e}
+@media(pointer:coarse){.mouse{display:none!important}.touch{display:flex!important}}
+@container (aspect-ratio < 1/1){
+ #menu{top:63%;left:0;width:100%;display:grid;justify-items:center;font-size:14cqw}
+ #shade{background:linear-gradient(#001f3433,#00223c04 31%,#002038af 50%,#001424eb)}
+ #guide{left:0;width:100%;justify-content:center;font-size:3cqw;gap:1.15em}
+ #tools{top:2%;gap:7px}
+ #start{margin:1.55em 0 0}
+ #hud{top:2.3%;font-size:4.5cqw}
+ #route{top:9%;width:44%;left:28%}
+ .launch{font-size:5cqw}
+ h2{font-size:13cqw}
+ #bomb{bottom:2.2%}
+}
+@container (height < 450px){#start{margin-top:1em}.launch{font-size:4.7cqh}#guide{bottom:3%}#home p{font-size:3.3cqh}#mission{font-size:4cqh}}
+#orders{display:flex;gap:1.3em;margin:1.6em 0 0 .44em;font-size:clamp(16px,2.65cqh,30px);align-items:center}
+#orders #start{margin:0}
+#choose{display:flex;align-items:center;gap:.56em;font-size:.93em;font-weight:700;color:#fbefd2;text-shadow:0 1px 6px #000}
+#choose svg{width:1.23em;height:1.23em;color:#ffcd6f}
+#summary{font-size:clamp(12px,1.82cqh,20px);margin:1.8em 0 0 .62em;letter-spacing:.09em;color:#d9ded9;text-shadow:0 1px 4px #000}
+#choose:hover,#choices button:hover{color:#ffbd49}
+#campaign{position:absolute;inset:0;padding:4cqh 7cqw;display:grid;grid-template-rows:auto auto 1fr;gap:4cqh;background:linear-gradient(105deg,#081522fa 12%,#0b1c27e8 44%,#11283980),linear-gradient(0deg,#07131c9c,transparent);font-size:min(1.6cqw,2.45cqh)}
+#campaign header{display:flex;gap:1.3em;align-items:center}
+#campaign header strong{font-size:1.58em;letter-spacing:.12em;color:#fff1d5}
+#missionTabs{display:flex;border:1px solid #afc8d75c;border-radius:3px;overflow:hidden}
+#missionTabs button{font-weight:700;padding:.58em 1.12em;color:#cae0e7;background:#071a27b0}
+#missionTabs button[aria-pressed=true]{background:#f5bd5f;color:#152635}
+#advance{color:#ffcf7b;font-size:.94em;border-bottom:1px solid #ffcf7b66;padding:.45em 0}
+#missionTabs button:hover,#advance:hover{filter:brightness(1.2)}
+#totals{margin-left:auto;font-weight:650;color:#f5d499;letter-spacing:.065em}
+#chapters{display:grid;grid-template-columns:repeat(6,1fr);border-block:1px solid #c1d1d13d}
+#chapters button{padding:.86em .2em;font-weight:600;color:#c3d0d8;border-bottom:3px solid transparent;letter-spacing:.04em}
+#chapters button[aria-current=true]{border-color:#ffb432;background:linear-gradient(0deg,#f59d2129,transparent);color:#ffcb6e}
+#board{min-height:0;display:grid;grid-template-columns:39% 1fr;gap:4cqw;padding-bottom:3cqh}
+#brief{isolation:isolate;position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:4cqh 3cqw;border:1px solid #c7deec4d;overflow:hidden;background:#091b2b;box-shadow:0 18px 48px #01040946}
+#destination,#brief:after{position:absolute;inset:0;z-index:-1}
+#destination{background-size:cover;background-position:55% top}
+#brief:after{content:"";background:linear-gradient(8deg,#06131ffa 4%,#0a1a28e6 34%,#091e2e05 82%),linear-gradient(90deg,#0b1a28a6,transparent)}
+#previewTrack{margin-left:1.2em;padding:.36em .73em;background:#061c2ccd;color:#c5e4ec;border:1px solid #9dbfc362;font-size:.84em;letter-spacing:.04em}
+#previewTrack:hover,#previewTrack[aria-pressed=true]{border-color:#ffc665;color:#ffdc98;background:#142b35}
+#briefNumber{font:italic 850 .88em Arial;letter-spacing:.16em;color:#ffc05a}
+#briefName{font-size:2.25em;margin:.2em 0;color:#fff6e3;letter-spacing:.09em}
+#itinerary{margin:0 0 1.5em;color:#cfdee5;font-size:.89em;line-height:1.6}
+#briefOrder,#briefBonus{font-size:1em;line-height:1.9}
+#briefBonus{color:#ffdb94;font-size:.94em}
+#deploy{font-size:1em;padding:.9em 1.7em;margin:1.85em 0 .3em .32em}
+@container (aspect-ratio < 1/1){
+ #orders{font-size:4cqw;margin:1.45em 0 0;gap:1.5em}
+ #summary{font-size:3cqw;margin:1.55em 0 0}
+ #campaign{font-size:3.68cqw;padding:2.2cqh 5cqw;gap:1.8cqh}
+ #chapters{grid-template-columns:repeat(3,1fr)}
+ #chapters button{padding:.58em .25em}
+ #campaign header{gap:.75em}
+ #campaign header strong{font-size:1.3em}
+ #totals{font-size:.8em;letter-spacing:0}
+ #board{grid-template-columns:1fr;grid-template-rows:1fr 1.2fr;gap:1.5cqh;padding-bottom:0}
+ #brief{padding:2.6cqh 5cqw}
+ #briefName{font-size:1.7em}
+ #deploy{margin-top:1em}
+ #itinerary{margin-bottom:.55em}
+ #challenge,#power{font-size:2.7cqw}
+ #debrief{font-size:3.35cqw;letter-spacing:.075em}
+ #report{font-size:3.63cqw;letter-spacing:.03em}
+ #medals{gap:3cqw;font-size:3.1cqw}
+ #totals{font-size:3cqw}
+ #choices{gap:1.25em}
+}
+@container (aspect-ratio < 1/1) and (aspect-ratio > 3/5){
+ #campaign{font-size:2.44cqh}
+ #campaign header .round{width:5cqh}
+ #chapters button{padding:.35em}
+ #brief{padding:1.5cqh 4cqw}
+ #briefName{font-size:1.4em;margin:0}
+ #itinerary{margin:0}
+ #deploy{margin-top:.45em;padding:.7em 1.4em}
+ #briefOrder,#briefBonus{line-height:1.4}
+ #orders{margin-top:.9em;font-size:3.2cqw}
+ #summary{margin-top:1em;font-size:2.3cqw}
+ #menu{font-size:11.5cqw}
+}
+@container (height < 450px){
+ #campaign{font-size:2.8cqh;gap:2cqh}
+ #orders{margin-top:1em;font-size:3.6cqh}
+ #summary{margin-top:1.1em;font-size:3cqh}
+ #deploy{margin-top:1em}
+ #itinerary{margin-bottom:.6em}
+ #report,#choices{margin-top:1.2em}
+ #report{margin-bottom:1.2em}
+ #choices{font-size:3.7cqh}
+ #debrief{margin-bottom:.5em}
+}
+#baseNav{display:flex;gap:1em;margin:1.45em 0 0 .48em;font-size:clamp(14px,2.18cqh,27px)}
+#baseNav button{display:flex;align-items:center;text-align:left;gap:.82em;background:linear-gradient(100deg,#0c2330eb,#0c233047);border:1px solid #b8d3e257;border-left:3px solid #b4c8cd99;padding:.8em 1.15em .8em .87em;font-weight:750;letter-spacing:.09em;min-width:11.5em}
+#baseNav svg{color:#ffc762;width:1.8em;height:1.8em;stroke-width:1.5}
+#baseNav button:hover{background:#214559bb;border-color:#f8c66e}
+#baseNav small{display:block;color:#c4d3d8;font-size:.76em;margin-top:.32em;letter-spacing:.03em;font-weight:500}
+#menu{top:46%}
+#summary{margin-top:1.15em}
+#orders{margin-top:1.34em}
+#reward{font-size:clamp(13px,2.25cqh,26px);color:#ffce78;margin:-1.1em 0 1.6em}
+#choices{gap:1.35em}
+#health{max-width:28cqw}
+#health i{flex:1;max-width:.88em}
+#hangar{position:absolute;inset:0;background:linear-gradient(90deg,transparent 42%,#051019d6 69%,#071620f7 98%),linear-gradient(#030f19bf,transparent 20%,transparent 67%,#04101be0);font-size:min(1.46cqw,2.32cqh);font-variant-numeric:tabular-nums}
+#hangar header{position:absolute;inset:4.6% 5% auto;display:flex;align-items:center;gap:1.36em;letter-spacing:.12em}
+#hangar header strong{font-size:1.48em;color:#fff2d6}
+#parts{margin-left:auto;color:#ffca68;font-weight:750}
+#turntable{position:absolute;inset:15% 41% 23% 1%;cursor:grab;display:flex;justify-content:center;align-items:flex-end}
+#turntable:active{cursor:grabbing}
+#fleet{position:absolute;grid-template-rows:minmax(0,1fr);bottom:5%;left:4%;width:53%;height:13%;display:grid;grid-template-columns:repeat(6,1fr);gap:.38em}
+#fleet button{min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0a1b28c9;border:1px solid #bdc9ce50;border-bottom:3px solid #8fafbe7d;font-size:.91em;font-weight:650;gap:.34em;color:#c6d6e1}
+#fleet svg{min-height:0;width:88%;height:51%;fill:currentColor;stroke:none;filter:drop-shadow(0 2px 2px #0009)}
+#fleet button:hover{background:#233b4d}
+#fleet button[aria-selected=true]{background:linear-gradient(#503a1ab3,#96622680);border-color:#ffbf49;color:#ffdd98}
+#stats{position:absolute;inset:15% 5% 6% 61%;display:flex;flex-direction:column;justify-content:center}
+#designation{color:#fbc767;font:italic 850 .98em Arial;letter-spacing:.13em}
+#stats h3{font-size:2.7em;margin:.08em 0 .2em;color:#fffaea;letter-spacing:.09em;line-height:1.27}
+#specialty{font-size:.9em;margin:0;color:#ccdbe2;line-height:1.45}
+#tuning{margin:2.7cqh 0 1.65cqh;display:grid}
+#tuning button{width:100%;display:flex;align-items:center;border-top:1px solid #a8bfc741;gap:.7em;min-height:9.8cqh;font-size:.96em;letter-spacing:.03em;text-align:left}
+#tuning button:last-child{border-bottom:1px solid #a8bfc741}
+#tuning button:enabled:hover{background:#1e374d6e}
+#tuning strong{width:29%}
+#tuning i{display:flex;gap:4px;margin-top:.33em}
+#tuning i b{height:.24em;background:#6c84986e;width:21%}
+#tuning i b.on{background:#ffc261}
+#tuning span{color:#cbd5db;font-weight:600;white-space:nowrap}
+#tuning em{display:inline-block;margin-left:auto;padding:.53em 0;width:31%;background:#ffbd4319;border:1px solid #f9c86d9c;color:#ffca67;text-align:center;font-weight:700;font-style:normal}
+#tuning :disabled em{color:#8094a1;border-color:#476271;background:transparent}
+#tuning :disabled{cursor:default}
+#earnTip{color:#adc2cc;font-size:.83em;margin-bottom:3.3cqh;line-height:1.5}
+#equip{font-size:1.14em;align-self:stretch;margin:0 .28em;min-height:7.6cqh}
+@container (aspect-ratio < 23/20){
+ #hangar{background:linear-gradient(#09131d9e,transparent 19%,transparent 31%,#071621f2 52%,#071621);font-size:min(3.48cqw,2.08cqh)}
+ #hangar header{top:2.6%}
+ #turntable{inset:9% 1% 58%}
+ #fleet{bottom:48%;height:8.45%;left:5%;width:90%;gap:.27em}
+ #fleet button{font-size:.89em;gap:.05em}
+ #stats{inset:53% 6% 2%;justify-content:space-evenly}
+ #stats h3{font-size:1.77em;margin:0}
+ #tuning{margin:1cqh 0 .4cqh}
+ #tuning button{min-height:5.7cqh}
+ #earnTip{margin:0 0 .85cqh;font-size:.83em}
+ #equip{min-height:5.4cqh;padding:.42em}
+ #designation{position:absolute;right:0;top:1.3cqh}
+ #hangar header button{width:min(10cqw,6cqh)}
+}
+@container (aspect-ratio < 1/1){
+ #menu{top:60%}
+ #baseNav{margin:1.5em 0 0;font-size:min(3.52cqw,2.5cqh);gap:.7em}
+ #baseNav button{padding:.66em}
+ #choices{gap:1.2em;font-size:min(3.45cqw,2.35cqh)}
+ #report{margin:1.65em 0}
+ #reward{margin:-.75em 0 1.7em}
+ #guide{bottom:3.65%}
+}
+@container (aspect-ratio < 1/1) and (aspect-ratio > 3/5){
+ #menu{top:62.5%;font-size:min(10.6cqw,8.7cqh)}
+ #orders{font-size:min(3.3cqw,2.85cqh);margin-top:1em}
+ #start{font-size:3.5cqh}
+ #summary{margin-top:.86em}
+ #baseNav{margin-top:1.12em}
+ #guide{font-size:2.16cqh}
+}
+@container (height < 460px){
+ #baseNav{font-size:3.25cqh;margin-top:1.1em}
+ #baseNav button{padding:.5em .84em}
+ #menu{top:45%;font-size:10cqh}
+ #guide{font-size:3cqh;bottom:3%}
+ #orders{margin-top:.95em}
+ #summary{margin-top:.9em}
+ #reward{margin:-.62em 0 .95em;font-size:3.3cqh}
+ #hangar{font-size:min(1.65cqw,2.9cqh)}
+ #hangar header{top:3.2%}
+ #hangar header .round{width:8cqh}
+ #tuning{margin:1.5cqh 0}
+ #tuning button{min-height:9cqh}
+ #stats h3{font-size:2.1em}
+ #earnTip{margin-bottom:1.8cqh}
+ #equip{padding:.59em}
+}
+#finish{position:absolute;bottom:20%;left:4%;width:53%;display:flex;align-items:center;justify-content:space-between;font-size:.89em;text-shadow:1px 1px 3px #000;pointer-events:none}
+#paint{display:flex;gap:.3em;pointer-events:auto}
+#paint button{border:1px solid #d6e1e449;background:#071623e0;padding:.54em .9em;display:flex;align-items:center;gap:.5em}
+#paint button:before{content:"";width:1em;height:1em;background:linear-gradient(125deg,#f1ecdf 55%,#c34529 55%);border:1px solid #ffffff4a}
+#paint button:nth-child(2):before{background:linear-gradient(130deg,#657355 35%,#393f32 36% 65%,#9a805d 66%)}
+#paint button:nth-child(3):before{background:linear-gradient(120deg,#1c3f63 55%,#abc4da 56%)}
+#paint [aria-pressed=true]{border-color:#ffcb66;color:#ffcf76}
+#workshop{display:flex;gap:1.6em;margin-top:1.85cqh;color:#abc1cf}
+#workshop button{padding:.52em .2em;border-bottom:2px solid transparent;font-weight:700}
+#workshop [aria-pressed=true]{border-color:#ffc052;color:#ffd074}
+#tuning,#ordnance{display:grid;grid-template-rows:repeat(4,1fr);height:33cqh;margin:.2cqh 0 1.4cqh}
+#tuning button{min-height:0}
+#ordnance>div{display:flex;align-items:center;border-block-end:1px solid #b0cada44;gap:1em}
+#ordnance .mount{flex:1;text-align:left;display:flex;align-items:center;gap:.75em;height:100%}
+.mount svg{width:2.15em;height:2.15em;stroke-width:1.6;color:#9bb7c8}
+.mount span{display:grid;gap:.2em}
+.mount small{color:#b9d2dc;font-size:.79em}
+.mount strong{font-weight:650}
+.mount[aria-pressed=true],.mount[aria-pressed=true] svg{color:#ffd078}
+.mount[aria-pressed=true] strong:after{content:"　✓"}
+.rank{width:30%;color:#ffcf72;background:#ffbd4319;border:1px solid #f9c86d9c;padding:.44em 0;font-size:.91em;font-weight:650}
+.rank:disabled{border-color:#738a985e;color:#9eb3bd;cursor:default}
+.rank .interval{display:block;margin-top:.2em;font-size:.79em;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+#fitActions{display:flex;gap:1em;align-items:stretch;padding-right:.4em}
+#equip{border:1px solid #e0ebf687;background:#163349a8;flex:1;margin:0;font-size:.97em}
+#flyNow{flex:1.65;font-size:1.08em;padding:.55em .48em;letter-spacing:.05em}
+#fitActions{min-height:7cqh}
+#earnTip{margin-bottom:1.8cqh}
+#chart{position:relative;isolation:isolate;overflow:hidden;min-height:0;background:#0d2932;box-shadow:inset 0 0 0 1px #bbdae83b}
+#topo,#chart:after,#routeLine,#missions{position:absolute;inset:0;width:100%;height:100%}
+#topo{background-size:cover;filter:sepia(.53) hue-rotate(110deg) grayscale(.3) brightness(.77);opacity:.64}
+#chart:after{content:"";background:linear-gradient(#bfe7ff19 1px,transparent 1px),linear-gradient(90deg,#bfe7ff19 1px,transparent 1px),radial-gradient(transparent 13%,#061c2ee0);background-size:12.5% 12.5%,12.5% 12.5%,100% 100%;z-index:0;pointer-events:none}
+#routeLine{stroke:#fee7ac;stroke-width:.58;stroke-dasharray:1.2 1.4;opacity:.9;z-index:1;filter:drop-shadow(1px 1px 1px black)}
+#missions{z-index:2}
+#missions button{display:flex;align-items:center;position:absolute;transform:translate(-50%,-50%);border:0;background:none;gap:.53em;width:45%;padding:0;outline-offset:2px}
+#missions button.flip{flex-direction:row-reverse}
+#missions button span{display:grid;background:#041824de;padding:.43em .62em .35em;gap:.16em;box-shadow:0 3px 8px #061a2e77}
+#missions b{display:grid;place-items:center;border-radius:100%;background:#0a2233;border:1.6px solid #c1d7db;color:#d2e3ea;font-size:1.18em;width:2.2em;height:2.2em;box-shadow:0 0 0 4px #04131d8c;flex-shrink:0}
+#missions button[aria-current=true] b{background:#ffc35c;border-color:#fff1b4;color:#34200d;box-shadow:0 0 0 4px #956324b8,0 0 0 6px #ffdc8188}
+#missions button[aria-current=true] span{background:#332416ee;outline:1px solid #f7c05b9e}
+#missions button:hover span{background-color:#2f4555}
+#missions strong{font-size:.96em;white-space:nowrap}
+#missions i{font-size:.82em;color:#ffcd66;letter-spacing:.06em;font-style:normal}
+#launchRow{display:flex;gap:1.65em;align-items:center;margin-top:1.45em}
+#deploy{margin:.1em .2em .3em}
+#deploy:disabled,#flyNow:disabled{background:#405261;color:#c5d3db;box-shadow:none;cursor:not-allowed;filter:none;translate:none}
+#prepare{border-bottom:1px solid #bbcddfa8;color:#eef6ff;padding:.46em .1em;font-size:.95em}
+#personalBest{position:absolute;top:2.2cqh;right:1.6cqw;padding:.4em .85em;font-size:.84em;color:#ffe1a2;background:#071924df;border-left:2px solid #ffc05a;font-variant-numeric:tabular-nums}
+#trial{padding:.64em .72em;border:1px solid #82d5da99;color:#a1eff0;background:#123f4bce;font-size:.88em;white-space:nowrap}
+#trial:hover{background:#225961}
+#launchRow:has(#trial:not([hidden])){gap:1em;font-size:min(1.33cqw,2.45cqh);white-space:nowrap}
+#launchRow:has(#trial:not([hidden])) #deploy{padding-inline:1.1em;gap:.65em}
+#briefExtra,#daily{color:#9ce5e6}
+#daily{font-size:.9em;letter-spacing:.05em;border:1px solid #8bd6de77;background:#13445599;padding:.54em .9em}
+#briefExtra{font-size:.92em;margin-top:.3em}
+#task,#sideReport{color:#abecf0;font:600 clamp(11px,1.65cqh,19px)/1.2 "PingFang SC",sans-serif;letter-spacing:.02em;text-shadow:1px 1px 4px #000}
+#task:empty,#sideReport:empty{display:none}
+#sideReport{margin-top:1.35em;font-size:min(3.5cqw,2.2cqh)}
+@container (aspect-ratio < 23/20){
+ #finish{bottom:57.5%;width:90%;left:5%}
+ #paint button{padding:.41em .65em}
+ #workshop{margin-top:.25cqh}
+ #workshop button{padding:.3em}
+ #tuning,#ordnance{height:20.5cqh;margin:0 0 .48cqh}
+ #ordnance .mount span{gap:0;line-height:1.15}
+ #ordnance .mount{font-size:min(3.25cqw,1.84cqh)}
+ #ordnance .rank{padding:.27em .15em}
+ #fitActions{min-height:5.2cqh}
+ #earnTip{margin:0 0 .3cqh}
+}
+@container (aspect-ratio < 1/1){
+ #campaign header{gap:.65em}
+ #daily{font-size:.8em;padding:.48em .38em}
+ #campaign header strong{font-size:1.16em}
+ #totals{max-width:32%;text-align:right;line-height:1.48}
+ #route{top:14%}
+ #task{font-size:2.72cqw}
+ #brief{padding:1.7cqh 4.3cqw}
+ #briefOrder,#briefBonus{line-height:1.55}
+ #launchRow{margin-top:1.15em}
+ #briefName{font-size:1.5em}
+ #missions button{width:43%}
+}
+@container (aspect-ratio < 1/1) and (aspect-ratio > 3/5){
+ #launchRow{margin-top:.6em}
+ #itinerary{display:none}
+ #briefOrder,#briefBonus{line-height:1.37}
+ #briefName{font-size:1.35em}
+ #missions button{font-size:.88em}
+}
+@container (height < 470px) and (aspect-ratio > 23/20){
+ #workshop{margin-top:.6cqh}
+ #workshop button{padding:.3em}
+ #tuning,#ordnance{height:32cqh}
+ #earnTip{margin-bottom:1.2cqh}
+ #sideReport{margin-top:.7em;font-size:3cqh}
+ #fitActions{min-height:8cqh}
+}
+#settings{max-height:80cqh;overflow:auto;position:absolute;right:3cqw;top:max(12cqh,65px);padding:1.3em 1.6em;width:min(94cqw,22em);background:#061a28f7;box-shadow:0 14px 48px #00111ca6;border:1px solid #9fbdca78;font-size:clamp(13px,2.22cqh,20px)}
+#settings h3{margin:0 0 .8em;font-size:1.35em;color:#ffe6b7}
+#settings label{display:flex;align-items:center;justify-content:space-between;padding:.6em 0;border-top:1px solid #c6d4dd33}
+#settings select,#doneSettings{font:inherit;color:#ffc967;border:1px solid #f3cf8d80;padding:.3em .72em;background:#183347;color-scheme:dark}
+#settings p{font-size:.85em;line-height:1.58;color:#bed4df}
+#doneSettings{width:100%;background:#ffc258;color:#081928;font-weight:bold;padding:.62em}
+#bomb.left{left:3%;right:auto}
+#rescue{font-size:clamp(13px,2.2cqh,23px);margin:0 0 1em;padding:.65em 1.5em;border:1px solid #97dfd7;color:#a6f9f2;background:#10383ed9}
+#rescue:disabled{opacity:.6}
+@container (height < 460px){#settings{top:14%;font-size:3.3cqh;padding:1em}#settings label{padding:.4em 0}}
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="world"></canvas><canvas id="fx"></canvas>
+  <div id="home">
+    <div id="shade"></div>
+    <section id="menu">
+      <div class="brand"><svg viewBox="0 0 80 40"><path d="M1 7h28l3 6H7zm8 9h21l-3 6H15zm9 9h11l2 6h-7zm61-18H51l-3 6h25zm-8 9H50l3 6h12zm-9 9H51l-2 6h7zM40 1l5 12 13 1-10 9 3 14-11-7-11 7 3-14-10-9 13-1z"/></svg>EAGLE STRIKE</div>
+      <h1>鹰翼突袭</h1>
+      <div id="mission"><b>MISSION 01</b><span>河谷攻势</span></div>
+      <p>穿越旧城与河谷，拦截敌军重型轰炸机。</p>
+      <div id="orders">
+      <button class="launch" id="start" disabled><span>正在整备</span><svg viewBox="0 0 24 24"><path d="M3 4l8 8-8 8m10-16 8 8-8 8"/></svg></button>
+      <button id="choose" disabled><svg viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zm7-3v17m6-14v17"/></svg>选择关卡</button>
+      </div>
+      <div id="summary"></div>
+      <nav id="baseNav" aria-label="飞行基地">
+        <button id="garage" disabled><svg viewBox="0 0 32 32"><path d="M2 28V11L16 4l14 7v17H2m4 0V13h20v15M6 16h20M6 19h20M6 22h20"/></svg><span>战机机库<small id="equipped"></small></span></button>
+        <button id="survive" disabled><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 1v8m0 14v8M1 16h8m14 0h8M16 11l-4 9 4-2 4 2z"/></svg><span>生存模式<small id="best"></small></span></button>
+      </nav>
+    </section>
+    <div id="guide">
+      <span class="mouse"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>鼠标移动</span>
+      <span class="touch">滑动驾驶</span>
+      <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M1 12h6m10 0h6M12 1v6m0 10v6"/></svg>自动射击</span>
+      <span class="mouse"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 2v9H5Q5 2 12 2" fill="currentColor"/></svg>左键投弹</span>
+      <span class="touch">点按投弹键</span>
+    </div>
+  </div>
+  <section id="hangar" hidden aria-label="战机机库">
+    <header><button id="return" class="round" aria-label="返回主页"><svg viewBox="0 0 24 24"><path d="M20 12H4m8 8-8-8 8-8"/></svg></button><strong>战机机库</strong><span id="parts"></span></header>
+    <div id="turntable" aria-label="拖动旋转和俯仰，滚轮缩放，双击复位"></div>
+    <div id="finish"><span>拖动环视 · 滚轮缩放 · 双击复位</span><nav id="paint" aria-label="战机涂装"></nav></div>
+    <nav id="fleet" aria-label="选择战机" role="tablist"></nav>
+    <section id="stats">
+      <div id="designation"></div>
+      <h3 id="aircraft"></h3>
+      <p id="specialty"></p>
+      <nav id="workshop" aria-label="整备项目"><button id="frameTab" aria-pressed="true">机体升级</button><button id="weaponTab" aria-pressed="false">支援装备</button></nav>
+      <div id="tuning"></div>
+      <div id="ordnance" hidden></div>
+      <div id="earnTip" aria-live="polite"></div>
+      <div id="fitActions"><button id="equip"></button><button class="launch" id="flyNow"></button></div>
+    </section>
+  </section>
+  <section id="campaign" hidden aria-label="战役选关">
+    <header><button id="closeMap" class="round" aria-label="返回主页"><svg viewBox="0 0 24 24"><path d="M20 12H4m8 8-8-8 8-8"/></svg></button>
+      <strong>战役航线</strong>
+      <div id="missionTabs" role="group" aria-label="航线类型"><button id="campaignTab">主线</button><button id="sideTab">支线</button></div>
+      <button id="advance"></button><button id="daily"></button><span id="totals"></span>
+    </header>
+    <nav id="chapters" aria-label="战区"></nav>
+    <div id="board">
+      <div id="chart">
+        <div id="topo"></div>
+        <svg id="routeLine" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path></path></svg>
+        <nav id="missions" aria-label="任务航线"></nav>
+      </div>
+      <div id="brief">
+        <div id="destination"></div>
+        <span id="personalBest" hidden></span>
+        <div id="intel">
+          <small id="briefNumber"></small><button id="previewTrack" aria-pressed="false"></button>
+          <h3 id="briefName"></h3>
+          <p id="itinerary"></p>
+          <div id="briefOrder"></div>
+          <div id="briefBonus"></div>
+          <div id="briefExtra"></div>
+        </div>
+        <div id="launchRow"><button class="launch" id="deploy">开始出击<svg viewBox="0 0 24 24"><path d="M3 4l8 8-8 8m10-16 8 8-8 8"/></svg></button><button id="prepare"></button><button id="trial" hidden></button></div>
+      </div>
+    </div>
+  </section>
+  <div id="combat" hidden>
+    <div id="hud"><span id="score"></span><div id="health" aria-label="装甲"><i></i><i></i><i></i><i></i><i></i><i></i></div><span id="challenge"></span><span id="task"></span><span id="power"></span></div>
+    <div id="route"><span id="sector"></span><div id="track"><div id="bar"></div></div><span id="radio"></span></div>
+    <button id="bomb" aria-label="投弹"><svg viewBox="0 0 24 24"><path d="M3 2l5 2v3l3 2c6-2 13 9 10 12s-14-4-12-10L7 8H4L2 3z"/></svg><span></span></button>
+  </div>
+  <section id="dialog" hidden>
+    <div id="debrief"></div>
+    <h2></h2>
+    <div id="medals" hidden>
+      <span><b></b>任务达成</span>
+      <span><b></b><em id="pilot"></em></span>
+      <span><b></b><em id="condition"></em></span>
+    </div>
+    <div id="sideReport"></div><div id="report"></div><div id="reward"></div>
+    <button id="rescue" hidden>呼叫救援 · 80 零件</button>
+    <button id="again" class="launch"></button>
+    <nav id="choices"><button id="retry">重飞本关</button><button id="reselect">选择关卡</button><button id="refit">机库</button><button id="back">返回主页</button></nav>
+  </section>
+  <div id="tools">
+    <select id="difficulty" aria-label="战役难度" hidden></select>
+    <button id="options" class="round" aria-label="飞行设置" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
+    <button id="sound" class="round" aria-label="关闭背景音乐"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/><path id="musicSlash" d="M3 3l18 18" stroke="#ffbe74" stroke-width="2.6" style="display:none"/></svg></button>
+    <button id="full" class="round" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+    <button id="pause" class="round" aria-label="暂停" hidden><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
+  </div>
+  <section id="settings" hidden aria-label="飞行设置">
+    <h3>飞行设置</h3>
+    <label>画面质量<select id="quality"><option value="auto">自动</option><option value="native">原生 · 上限 1080p</option><option value="high">高画质</option><option value="medium">均衡</option><option value="low">流畅</option></select></label>
+    <label>投弹位置<select id="hand"><option value="right">右下</option><option value="left">左下</option></select></label>
+    <label>镜头震动<select id="shake"><option value="full">正常</option><option value="light">减弱</option><option value="off">关闭</option></select></label>
+    <label>背景音乐<select id="musicVolume"><option value="1">100%</option><option value="0.8">80%</option><option value="0.6">60%</option><option value="0.4">40%</option><option value="0.2">20%</option><option value="0">0%</option></select></label>
+    <label>战斗音效<select id="effectsVolume"><option value="1">100%</option><option value="0.8">80%</option><option value="0.6">60%</option><option value="0.4">40%</option><option value="0.2">20%</option><option value="0">0%</option></select></label>
+    <p>鼠标或方向键移动，左键或空格投弹，Esc 暂停。击落黄环标记的引导机可打断攻击。</p>
+    <button id="doneSettings">完成</button>
+  </section>
+</main>
+<!-- bundle -->
+</body>
+</html>

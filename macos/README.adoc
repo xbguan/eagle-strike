@@ -1,0 +1,160 @@
+= 鹰翼突袭 · Mac 原生版
+:toc: left
+:sectnums:
+
+== 运行
+
+完成构建后，从 Finder 打开 `Build/Eagle Strike.app`。使用本机的 Metal、Unity 6.3 LTS 和 URP 渲染。运行时使用 macOS 提供的 JavaScriptCore 执行已打包的规则，画面、音频和输入都由原生程序处理。游玩无需安装 Unity 或 Node。
+
+* 鼠标移动或方向键驾驶，自动开火。左键或空格投弹。
+* P 或 Esc 暂停和继续，M 只切换配乐。退出飞行后可以在基地换机与改装。
+* 主线逐关解锁，训练档可练习后续任务。两版存档独立，Mac 版不会修改浏览器进度。
+
+== 本地飞行员
+
+出击页右上角的“飞行员”可新建、改名或切换档案。首次运行的“一号机”沿用原有保存位置。档案按本机用户保存在 PlayerPrefs 中，改名不会改变存档键，其他玩家按创建顺序分配独立键。每页显示五人，可继续翻页。支持不同难度、战役、机库、战机、零件、生存记录及飞行设置。档案不提供身份认证或跨设备同步。
+
+== 规则和资源
+
+Mac 版独立维护。运行时以 Unity 和 Metal 绘制，系统 JavaScriptCore 运行包内的 FlightRules。规则源码在 `Tools/nativeRules`，使用工程内的 esbuild 构建。已烘焙的模型、地图、主题、航线、声音都在 Assets 内，构建应用或安装包不需要相邻的 HTML 目录。仅在更新音乐时运行 `node Tools/audio/bank.mjs`。从仓库根目录执行以下命令。后续命令默认在 `macos/` 下执行。
+
+[source,shell]
+----
+cd macos
+npm ci
+mkdir -p Logs
+node Tools/bundle.mjs
+"/Applications/Unity/Hub/Editor/6000.3.31f1/Unity.app/Contents/MacOS/Unity" -batchmode -nographics -quit -buildTarget StandaloneOSX -projectPath "$PWD" -executeMethod NativeBuild.Build -logFile "$PWD/Logs/NativeBuild.log"
+----
+
+== 配乐与音库
+
+详见 link:../docs/music.adoc[配乐与实录采样]。更新乐谱或单音后，在 `macos/` 运行以下命令。验证脚本默认从上面指定的 Unity 安装目录加载 Mono，其他位置可设置 `UNITY_SCRIPTING` 指向该编辑器的 `Contents/Resources/Scripting`。
+
+[source,shell]
+----
+node Tools/audio/bank.mjs
+node Tools/bundle.mjs
+bash Tools/audio/verify.sh
+----
+
+== 本机 DMG
+
+从 Build 目录中的应用生成本机测试镜像。先在空临时目录组装，避免将调试符号、存档、验收素材或源代码一起分发。输出同名文件已存在时请改用新的文件名。本次是本地测试签名，面向其他机器发行还需使用发行证书签名并办理公证。
+
+[source,shell]
+----
+stage=$(mktemp -d)
+codesign --verify --strict --deep "Build/Eagle Strike.app"
+ditto "Build/Eagle Strike.app" "$stage/Eagle Strike.app"
+ln -s /Applications "$stage/Applications"
+hdiutil create -srcfolder "$stage" -volname "Eagle Strike" -format UDZO -fs HFS+ "Build/Eagle Strike.dmg"
+hdiutil verify "Build/Eagle Strike.dmg"
+----
+
+== 隔离回放
+
+`Tools/verification/replay.mjs` 按难度生成六十六组操作记录。每组保留控制点及预期分数、击毁数和星级。将记录复制到临时目录，启动本机程序的验证入口。这个入口不写玩家存档。日常游玩直接打开应用即可。
+
+[source,shell]
+----
+node Tools/verification/replay.mjs --verify
+trial=$(mktemp -d)
+cp Tools/verification/replays.json "$trial/"
+REEF_CHECK_DIR="$trial" "Build/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
+grep NATIVE_DONE "$trial/native.log"
+----
+
+每次模拟步进 1/60 秒，默认每 60 步向 Unity 场景提交一次状态。这能检查关卡进度、资源载入、模型缺失和结算。加速模式会跳过中间画面和音频事件，不能用于衡量帧率、完整音效或真实鼠标延迟。加上环境变量 `REEF_REALTIME=14` 可让第 14 关每步绘制一次，设为 `all` 可覆盖全部任务。此模式也按记录驱动输入，不代表真人操作。
+
+== 主题来源与逻辑测试
+
+出击页的字标、飞翼徽章、斜切按钮、飞行指南、基地入口、难度与工具图标由项目的 `../html/shell.html` 导出。Unity 负责界面布局、实时文本、点击与渲染，运行应用不依赖浏览器。重新导出主题资源需要本机 Edge 与 Playwright。主题纹理保留透明通道，导入后开启读取并关闭有损压缩，供原生界面初始化时校准颜色。
+
+[source,shell]
+----
+node Tools/bundle.mjs
+node Tools/verification/parity.mjs
+node Tools/verification/replay.mjs --verify
+node Tools/verification/stream.mjs
+----
+
+* `parity.mjs` 在独立进度上检查三档难度、两种进度、主支线共 264 组入口，另外检查救援、升级与上限、支援与涂装、每日限领、暂停生存存档、异常存档回退和侧倾曲线。
+* `stream.mjs` 逐步核对每发炮弹的位置、速度、转弯与武器标志，并抽查旋翼机挂舱和首领炮台的血量与蓄力。
+* `replay.mjs --verify` 使用保存的 66 组输入，逐关检查结算及模拟步数，不更新预期值。只有主动更新参考输入时才运行不带 `--verify` 的命令。
+* 旧版地形水陆判定和关卡缩略图的重新导入单独放在 `Tools/world/importSurface.mjs`。仅在主动重新导入旧版美术时需要历史源码。
+
+== 实机帧时间
+
+[source,shell]
+----
+trial=$(mktemp -d)
+cp Tools/verification/replays.json "$trial/"
+REEF_CHECK_DIR="$trial" REEF_REALTIME=standard "Build/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
+grep -E 'EAGLE_READY|NATIVE_(UI|WORLD|MESH|SUPPORT)_OK|NATIVE_(RELIEF|FIELD|PROFILE|STALL|DONE)|FPS=' "$trial/native.log"
+----
+
+标准档第 14、21、22 关每步渲染一次，跳过起始三步，计时段不抓图。记录 Unity 实际帧间隔、超过 50.5 毫秒的帧数和发生分辨率变化的帧数。其余任务采用加速回放，场景图片用于抽查。帧间隔来自应用，不是面板显示延迟。回放覆盖保存的输入样本，不能代替真人鼠标测试和主观听评。
+
+`NATIVE_PROFILE` 报告各关脚本步进及场景更新的最大耗时。`NATIVE_STALL` 记录长帧发生附近的脚本耗时、垃圾回收次数与在场弹数。Unity 帧时间包含渲染和等待，仅靠脚本记录无法确定 GPU 或系统调度原因。将一次 117 毫秒停顿注入 `parity.mjs`，可复查侧倾和模拟时间是否按同一步长恢复。
+
+本机历史报告、截图与 `Verification/` 目录不随源码分发。使用中的应用需要单独构建时，在 Unity 构建命令增加 `-separateBuild`，产物会输出到 `Build/Current`，日常构建仍使用 `Build`。
+
+== 地形与破坏检查
+
+* `CraterRelief.cs` 按命中范围替换局部三角形，每 4 个游戏单位重新取样。战机坠地、地面投弹与机甲爆炸可改变地面。水面保留水花和泡沫。建筑废墟、树冠和碎片沿新地表落位，关卡逻辑仍使用 HTML 的海岸与命中规则。
+* `NATIVE_MESH_OK` 检查提交给 Unity 的网格高度、同点重复投弹和整圈复位。`NATIVE_RELIEF` 记录首次命中与 180 步后的凹陷和隆起。`bombRelief.jpg`、`snowRelief.jpg` 临时改变相机角度并隐藏主机和战斗粒子，以便检查坑壁。实际视角使用同时间点的 `bomb180.jpg`、`snow180.jpg`。
+* 训练回放核验每关十段地形网格边界。第 1 关的 `NATIVE_FIELD` 按预设机位抽样地表颜色，防止滚动后地面消失。若替换该关美术，需同时复核取样阈值。
+
+== 可选的旧版对照与美术重导
+
+本节只用于排查历史差异。两版难度已分开，旧版脚本不参与 Mac 构建、打包或日常验收。旧版的战斗结果不能作为新规则的预期值。
+
+* 在同一台机器安装 Edge 并使 Node 能解析 Playwright。所有测试用独立进度，不操作玩家存档。每次运行用新的空目录。
+* `paired.cjs` 对 HTML 构建的副本注入 60 Hz 步进，使用和原生版相同的输入。若打包器导致注入位置失效，脚本会中止。此项跳过绘制与混音，检查逐关结果。
+* `visual.cjs` 由 HTML 源模块构建，保留渲染和特效。取标准档初始机体，鼠标保持 (0,650)，第一步投弹。对应原生 `-flightCheck` 自动核验地面和水面、坠机、停滚及连续冲击。两版采用相同的事件时间轴，烟尘随机分布无需逐像素一致。
+* 在 `-flightCheck` 下，第 1 关的 `WorldCheck` 检查特定房屋和树冠。更换第 1 关网格后应重新核实抽样位置，保留对邻近网格不受影响的断言。
+
+[source,shell]
+----
+trial=$(mktemp -d)
+node Tools/verification/paired.cjs "$trial/results"
+node Tools/verification/visual.cjs "$trial/images"
+node Tools/fleet/verify.mjs
+bash Tools/audio/verify.sh
+----
+
+更新 HTML 地面破坏几何后使用 `node Tools/world/damage.mjs` 重新导出。主力机翼型桨叶由 Blender 生成，现有三维机体与挂点继续复用。下列步骤仅用于重制资源。
+
+[source,shell]
+----
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python Tools/fleet/machining.py
+node Tools/fleet/export.mjs
+node Tools/fleet/verify.mjs
+node Tools/verification/atlas.mjs
+----
+
+== 机动目标、武器与逐帧对照
+
+修改战斗逻辑时先保留原始输入，用 `node Tools/verification/replay.mjs --verify` 检验。若规则改变造成原路线无法通关，确认平衡后再用 `node Tools/verification/replay.mjs` 生成新输入。复测需以最新规则重新构建原生应用。
+
+[source,shell]
+----
+mkdir -p Verification
+node Tools/verification/movement.mjs
+node Tools/verification/arsenal.mjs
+node --test Tools/verification/*.test.mjs
+trial=$(mktemp -d)
+node Tools/verification/targets.mjs "$trial"
+cp Tools/verification/replays.json "$trial/"
+REEF_CHECK_DIR="$trial" REEF_REALTIME=standard "Build/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
+grep -E 'NATIVE_(SIGHTS_OK|CONTACT|SUB|GUN|PROFILES_OK|DONE)' "$trial/native.log"
+----
+
+* `movement.mjs` 将 Mac 独立战斗实例与 Mac 所用的规则桥逐步比对。扣除地图滚动后检查移动距离、车身和炮塔角度，并核对喷火范围、编队模型及 HUD 避让。发射车展开与潜艇下潜另有定点测试。
+* `arsenal.mjs` 在内存中为射击事件添加发射单位来源，生成 本地文件 `Verification/Mac武器清单.html`。统计值仅代表这些回放中发生的攻击。
+* `targets.mjs` 定位每关首次打中炮台前一帧至后五帧及炮台被毁、锁定、蓄力和非闪烁时刻。同一帧只记录一次。Mac 使用 `REEF_REALTIME=compare` 可只跑关键帧与开场检查。全量验收另跑实速和加速回放，实速段不截图。
+* 本地文件 `Verification/炮台逐帧.html` 保留分支前的慢放、全景与局部放大。检查目标坐标、血量、受击计时和已提交的入屏血条数。十种首领均使用独立左右武器网格，逐个核对投影位置与显隐。精准投弹能命中单侧武器，范围爆炸对机身的伤害只计算一次。
+* `targets.mjs` 同时从标准档通关回放中选取双炮重坦开火、三机编队入场、喷火预警与喷射四个时间点。原生版在取样前连续更新特效。阵地预警锁定方向，喷射时用当前火焰长度与两侧边界判伤，压制或炸毁后停火。每次点火单独计次。
+* `html/units.test.mjs` 另以关闭玩家开火及伤害的观察样本核对出场和攻击排程。真实通关记录始终使用正常武器、伤害和补给规则。
+* 画面抽样与规则比对分开记录，无法以得分相同推断颜色、声像或手感完全相同。原作证据范围见 本地文件 `Verification/原作敌情.html`。

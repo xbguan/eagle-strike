@@ -1,0 +1,8 @@
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/Build/
+.DS_Store
+
+/node_modules/

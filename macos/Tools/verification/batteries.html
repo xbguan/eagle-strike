@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>鹰翼突袭 · 炮台逐帧对照</title>
+<style>
+:root{background:#08131b;color:#f4eddb;font:16px/1.6 -apple-system,"PingFang SC",sans-serif;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1920px;padding:2.4vw 3.6vw}a{color:#8fd4d4;text-decoration:none}
+header,section,.options,figcaption{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+header{padding-bottom:14px;border-bottom:1px solid #354855}strong{color:#ffc45a;letter-spacing:.18em;font-style:italic}
+h1{margin:22px 0 12px;font-size:clamp(24px,2.2vw,39px)}button,select{background:#142732;border:1px solid #36505c;font:inherit;color:#eee8da;padding:.39em .85em;border-radius:4px;cursor:pointer}
+button:hover,select:hover{border-color:#ffbe49}button[aria-pressed=true]{background:#ffbe49;color:#08131b;border-color:#ffbe49;font-weight:700}
+.options{justify-content:flex-start;gap:7px;margin:10px 0}#strip button{font-size:14px;padding:.32em .64em}
+#values{display:grid;grid-template-columns:repeat(5,1fr);margin-top:18px;border-block:1px solid #31424c;padding:11px 0;gap:10px}
+b{font-variant-numeric:tabular-nums;color:#f6c063;margin-left:.7em}p,footer,small,#values{color:#acbfc8}
+main{display:grid;grid-template-columns:1fr 1fr;gap:16px}figure{margin:0;min-width:0}figcaption{padding:13px 0}img{width:100%;display:block}
+.zoom{position:relative;aspect-ratio:2.3;overflow:hidden;background:#0e222d}.zoom img{position:absolute;max-width:none}
+footer{font-size:14px;margin:28px 0;border-top:1px solid #31424c;padding:18px 0}
+</style>
+<header><strong>★　EAGLE STRIKE</strong><a href="../对照验收.html">全部验收</a><a href="双版武器清单.html">敌军与武器</a></header>
+<section><h1>Boss 炮台逐帧对照</h1><select aria-label="关卡" id="route"></select></section>
+<section><div class="options"><button id="prev">← 上一帧</button><button id="next">下一帧 →</button><button id="repeat">慢放命中</button><button id="zoom">查看全景</button></div><small id="count"></small></section>
+<div id="strip" class="options"></div><div id="values"></div>
+<main>
+<figure><figcaption>HTML　·　Edge <small>1600 × 900</small></figcaption><a id="le" target="_blank"><img id="ie" alt="HTML 版同帧画面"></a></figure>
+<figure><figcaption>Mac　·　Metal <small>1920 × 1080</small></figcaption><a id="lm" target="_blank"><img id="im" alt="Mac 版同帧画面"></a></figure>
+</main>
+<p id="note"></p>
+<footer>标准档初始战机，固定 60 Hz。命中前一帧至命中后五帧连续抓取，其余为事件抽帧。击毁指一侧武器失效。橙色括号表示可攻击，青绿色表示主炮对齐。点击画面打开原图。<br>
+两版逐帧核对坐标、机身血量、左右炮台血量和受击计时。标记数按 Mac 绘制批次中中心已入屏的血条计数，炮台尚未完全入场时会有裁切。相机震动、烟火和光照允许不同。画面只在选定时间段绘制，不能用于帧率测量。</footer>
+<script>
+const {views,titles}=@@data@@
+const el=id=>document.getElementById(id)
+let rows=[],at=0,zoom=true,timer
+function label(r){
+  if(r.broken===18)return '二次爆燃'
+  if(r.delta>=-1&&r.delta<=5)return r.delta<0?'命中前':r.delta===0?'命中':'＋'+r.delta
+  if(r.broken!==null&&[-1,0,1,12].includes(r.broken))return r.broken<0?'击毁前':r.broken===0?'击毁':'击毁＋'+r.broken
+  return {aim:'对准',clean:'原色',power:'蓄力'}[r.name.split('_')[0]]
+}
+function select(i){
+  at=(i+rows.length)%rows.length
+  const r=rows[at]
+  el('count').textContent='第 '+r.tick+' 帧　/　'+(r.tick/60).toFixed(3)+' 秒　·　共 '+views.length+' 对'
+  const fields=[['机身',r.hp],['左炮台',r.port||'已毁'],['右炮台',r.starboard||'已毁'],['标记',r.marks],['受击计时',Math.round(r.flash*1000)+' ms']]
+  el('values').innerHTML=fields.map(([name,value])=>'<span>'+name+'<b>'+value+'</b></span>').join('')
+  for(const side of ['e','m']){
+    const a=el('l'+side),img=el('i'+side)
+    a.href=img.src='boss/'+(side==='e'?'edge':'mac')+'/'+r.name+'.jpg'
+    a.className=zoom?'zoom':''
+    a.style.display='block'
+    const factor=1422.2222/526
+    img.style.width=zoom?factor*100+'%':'100%'
+    img.style.left=(50-(.5+r.x/1422.2222)*factor*100)+'%'
+    img.style.top=Math.min(0,50-r.y*2.3/526*100)+'%'
+  }
+  el('note').textContent='本帧距首次命中炮台 '+r.delta+' 帧'+(r.broken===null?'':'，距首次击毁 '+r.broken+' 帧')+'。'+(r.marks===r.visible?'':'血条中心仍在屏幕上沿外，武器未被摧毁。')
+  Array.from(el('strip').children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===at)))
+}
+function stop(){clearInterval(timer);timer=null;el('repeat').textContent='慢放命中'}
+function step(j){stop();select(j)}
+function load(){
+  rows=views.filter(v=>v.id===+el('route').value)
+  el('strip').replaceChildren(...rows.map((r,i)=>{const b=document.createElement('button');b.textContent=label(r);b.onclick=()=>step(i);return b}))
+  step(rows.findIndex(r=>r.delta===0))
+}
+titles.forEach((t,i)=>el('route').add(new Option(t,i+1)))
+el('route').onchange=load
+el('prev').onclick=()=>step(at-1)
+el('next').onclick=()=>step(at+1)
+el('zoom').onclick=()=>{zoom=!zoom;el('zoom').textContent=zoom?'查看全景':'放大炮台';select(at)}
+el('repeat').onclick=()=>{
+  if(timer)return stop()
+  el('repeat').textContent='停止慢放'
+  let d=-1
+  const play=()=>{select(rows.findIndex(v=>v.delta===d));d=d===5?-1:d+1}
+  play();timer=setInterval(play,450)
+}
+document.onkeydown=e=>{if(e.target.tagName!=='SELECT'&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();step(at+(e.key==='ArrowRight'?1:-1))}}
+load()
+</script></html>

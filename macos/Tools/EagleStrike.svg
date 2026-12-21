@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <path id="plate" d="M367 100H657C750 100 811 108 860 157C912 208 924 264 924 367V657C924 760 912 816 860 867C811 916 750 924 657 924H367C274 924 213 916 164 867C112 816 100 760 100 657V367C100 264 112 208 164 157C213 108 274 100 367 100Z"/>
+    <linearGradient id="rim" x2=".2" y2="1">
+      <stop stop-color="#f8e6af"/><stop offset=".23" stop-color="#af8046"/><stop offset=".55" stop-color="#68472a"/><stop offset=".88" stop-color="#c98e47"/><stop offset="1" stop-color="#624227"/>
+    </linearGradient>
+    <linearGradient id="sky" x1=".3" x2=".6" y2="1">
+      <stop stop-color="#386077"/><stop offset=".35" stop-color="#18364d"/><stop offset=".7" stop-color="#0b2033"/><stop offset="1" stop-color="#061421"/>
+    </linearGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="15"/></filter>
+    <path id="wings" d="M150 380H383L364 446H216Z M229 468H363L383 534H295Z M309 556H385L373 622Z"/>
+    <path id="star" d="M512 280L571 432L735 443L607 547L648 706L512 618L376 706L417 547L289 443L453 432Z"/>
+    <g id="scale">
+      <path d="M512 219v31" stroke-width="8"/>
+      <path id="tick" d="M512 220v13" stroke-width="4" transform="rotate(6 512 512)"/>
+      <use xlink:href="#tick" transform="rotate(6 512 512)"/>
+      <use xlink:href="#tick" transform="rotate(12 512 512)"/>
+      <use xlink:href="#tick" transform="rotate(18 512 512)"/>
+    </g>
+    <g id="quarter"><use xlink:href="#scale"/><use xlink:href="#scale" transform="rotate(30 512 512)"/><use xlink:href="#scale" transform="rotate(60 512 512)"/></g>
+    <linearGradient id="wing" x1=".1" y1=".1" x2=".25" y2="1">
+      <stop stop-color="#fffce4"/><stop offset=".21" stop-color="#eaf1ef"/><stop offset=".52" stop-color="#b0bec6"/><stop offset=".77" stop-color="#8595a2"/><stop offset=".97" stop-color="#c4d1d0"/><stop offset="1" stop-color="#647486"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1=".15" x2=".1" y2="1">
+      <stop stop-color="#ff7850"/><stop offset=".3" stop-color="#eb3526"/><stop offset=".8" stop-color="#b41717"/><stop offset="1" stop-color="#7b131a"/>
+    </linearGradient>
+    <linearGradient id="body">
+      <stop stop-color="#55687b"/><stop offset=".08" stop-color="#c8d6d9"/><stop offset=".2" stop-color="#fff8dc"/><stop offset=".39" stop-color="#dde4e1"/><stop offset=".65" stop-color="#a8b6bf"/><stop offset=".9" stop-color="#5c6b7d"/><stop offset="1" stop-color="#28394b"/>
+    </linearGradient>
+    <linearGradient id="cowl">
+      <stop stop-color="#812017"/><stop offset=".14" stop-color="#ff6539"/><stop offset=".28" stop-color="#ff9866"/><stop offset=".5" stop-color="#f13119"/><stop offset=".84" stop-color="#ac1419"/><stop offset="1" stop-color="#570e18"/>
+    </linearGradient>
+    <radialGradient id="hub" cx=".29" cy=".2" r=".85">
+      <stop stop-color="#fff8be"/><stop offset=".4" stop-color="#ffc24f"/><stop offset=".8" stop-color="#e4780d"/><stop offset="1" stop-color="#a4430a"/>
+    </radialGradient>
+    <linearGradient id="glass" x1=".21" x2=".64" y2="1">
+      <stop stop-color="#061828"/><stop offset=".25" stop-color="#10547b"/><stop offset=".42" stop-color="#53bdda"/><stop offset=".46" stop-color="#b4eeff"/><stop offset=".49" stop-color="#3083a3"/><stop offset=".74" stop-color="#0e314e"/><stop offset="1" stop-color="#061527"/>
+    </linearGradient>
+    <path id="wingShape" d="M-32 -150L-342 -119Q-396 -113 -396 -69L-388 1Q-386 21 -359 27L-64 86L-28 95Z"/>
+    <path id="tail" d="M-10 225L-121 256Q-147 266 -145 288L-139 317Q-137 328 -122 328L0 317L15 253Z"/>
+    <path id="fuselage" d="M-65 -253Q-85 -171 -69 -24Q-65 54 -42 143L-20 311Q0 344 20 311L42 143Q65 54 69 -24Q85 -171 65 -253Z"/>
+    <path id="blade" d="M-14 -272Q-105 -305 -175 -306Q-201 -305 -190 -290Q-137 -269 -54 -267L-14 -265Z"/>
+    <g id="port">
+      <path fill="#29323b" stroke="#76848a" stroke-width="3" d="M-206 -151h11v39h-11z M-181 -158h11v42h-11z M-156 -161h11v43h-11z"/>
+      <use xlink:href="#wingShape" fill="url(#wing)" stroke="#243142" stroke-width="6"/>
+      <path d="M-208 -131L-196 57M-309 -121L-297 36M-356 -13L-126 21L-118 73M-127 -138L-116 20M-81 -145L-72 83" stroke="#364958" stroke-width="3" fill="none" opacity=".58"/>
+      <path fill="#273547" d="M-135 -138L-103 -141L-90 80L-122 74Z"/>
+      <path fill="#fff3d9" d="M-167 -135L-136 -138L-123 74L-155 67Z"/>
+      <path fill="#293544" d="M-191 -133L-168 -135L-156 67L-180 62Z"/>
+      <path d="M-312 -122L-342 -119Q-396 -113 -396 -69L-388 1Q-386 21 -359 27L-301 39Z" fill="url(#red)"/>
+      <path d="M-390 -82Q-382 -106 -348 -111L-73 -141" stroke="#fffadc" stroke-width="6" opacity=".77" fill="none"/>
+      <path d="M-371 -8L-187 18" fill="none" stroke="#29323c" stroke-width="3" opacity=".58"/>
+      <use xlink:href="#tail" fill="url(#wing)" stroke="#263748" stroke-width="6"/>
+      <path d="M-91 248L-121 256Q-147 266 -145 288L-139 317Q-137 328 -122 328L-85 324Z" fill="url(#red)"/>
+      <path d="M-136 295L-10 283" stroke="#273241" stroke-opacity=".55" stroke-width="4"/>
+    </g>
+    <g id="plane">
+      <use xlink:href="#port"/><use xlink:href="#port" transform="scale(-1 1)"/>
+      <circle cx="-249" cy="-52" r="56" fill="#163046"/>
+      <g transform="translate(-249 -52) scale(.133) translate(-512 -493)" fill="#ffd259">
+        <use xlink:href="#wings"/><use xlink:href="#wings" transform="translate(1024 0) scale(-1 1)"/><use xlink:href="#star"/>
+      </g>
+      <path fill="#11283c" d="M211 -70Q212 -98 236 -98Q256 -98 256 -79Q256 -65 236 -47L255 -47V-34H210V-46Q241 -72 241 -79Q241 -91 227 -83L225 -70ZM261 -97H304L303 -85L277 -31H260L286 -83H261Z"/>
+      <use xlink:href="#fuselage" fill="url(#body)" stroke="#293748" stroke-width="6"/>
+      <path d="M-50 109Q0 121 50 109L44 138Q0 151 -44 138Z M-40 171Q0 184 40 171L36 197Q0 210 -36 197Z" fill="#17283c"/>
+      <path d="M-44 138Q0 151 44 138L40 171Q0 184 -40 171Z" fill="#fff4d8"/>
+      <path d="M-29 237Q0 247 29 237L20 311Q0 344 -20 311Z" fill="url(#cowl)"/>
+      <path d="M0 193Q-12 210 -11 309L-6 348Q0 355 6 348L11 309Q12 210 0 193Z" fill="url(#body)" stroke="#344255" stroke-width="4"/>
+      <path d="M-53 -211L-47 -87Q0 -112 47 -87L53 -211Z" fill="#253a40"/>
+      <path d="M-69 -181V-133M69 -181V-133" stroke="#2d3334" stroke-dasharray="5 4" stroke-width="12"/>
+      <path d="M0 80Q-49 21 -49 -58Q-49 -128 0 -139Q49 -128 49 -58Q49 21 0 80Z" fill="url(#glass)" stroke="#172937" stroke-width="8"/>
+      <path d="M-45 -81Q0 -107 45 -81M-42 -7Q0 -32 42 -7" stroke="#132633" stroke-width="10" fill="none"/>
+      <path d="M-45 -83Q0 -109 45 -83M-42 -9Q0 -34 42 -9" stroke="#a5c3d0" stroke-width="4" fill="none"/>
+      <path d="M-31 -70Q-36 -31 -17 8" fill="none" stroke="#edfefe" stroke-width="7" stroke-linecap="round" opacity=".8"/>
+      <path d="M-68 -248Q0 -263 68 -248L74 -191Q0 -178 -74 -191Z" fill="url(#cowl)" stroke="#5d1c12" stroke-width="5"/>
+      <ellipse cy="-248" rx="68" ry="19" fill="#172530" stroke="#ffad6e" stroke-width="4"/>
+      <ellipse cy="-271" rx="193" ry="49" fill="#dbe6ef" fill-opacity=".13" stroke="#e7edf2" stroke-opacity=".45" stroke-width="3"/>
+      <use xlink:href="#blade" fill="#101c28"/><use xlink:href="#blade" transform="rotate(180 0 -271)" fill="#101c28"/>
+      <path d="M-166 -305L-171 -284M166 -237L171 -258" stroke="#ffbc3f" stroke-width="18"/>
+      <path d="M-37 -254Q-34 -313 0 -320Q34 -313 37 -254Q0 -231 -37 -254Z" fill="url(#hub)" stroke="#994118" stroke-width="4"/>
+    </g>
+  </defs>
+  <use xlink:href="#plate" y="19" fill="#010710" opacity=".36" filter="url(#shadow)"/>
+  <use xlink:href="#plate" fill="url(#sky)" stroke="url(#rim)" stroke-width="9"/>
+  <use xlink:href="#plate" fill="none" transform="translate(21 21) scale(.959)" stroke="#c4eaff" stroke-opacity=".17" stroke-width="3"/>
+  <circle cx="512" cy="512" r="313" fill="#071829" fill-opacity=".29" stroke="#081c28" stroke-width="8"/>
+  <circle cx="512" cy="512" r="310" fill="none" stroke="url(#rim)" stroke-width="5"/>
+  <g stroke="#ffe4aa" opacity=".4">
+    <use xlink:href="#quarter"/><use xlink:href="#quarter" transform="rotate(90 512 512)"/>
+    <use xlink:href="#quarter" transform="rotate(180 512 512)"/><use xlink:href="#quarter" transform="rotate(270 512 512)"/>
+  </g>
+  <g transform="translate(512 523) rotate(37)">
+    <use xlink:href="#plane" y="17" filter="url(#shadow)" opacity=".8"/>
+    <use xlink:href="#plane"/>
+  </g>
+</svg>

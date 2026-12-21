@@ -1,0 +1,75 @@
+= 第三方组件与素材
+:lang: zh-CN
+:toc: left
+:sectnums:
+
+== 运行与构建
+
+[cols="2,3,3",options="header"]
+|===
+|组件 |用途 |来源与许可信息
+|Unity、URP 和 Unity UI |Mac 编辑器、原生渲染和界面 |link:macos/Packages/manifest.json[包清单] 和 link:macos/Packages/packages-lock.json[实际解析版本]。各包的许可与声明随 Unity 及其包提供。
+|JavaScriptCore |在本地执行规则包 |macOS 系统框架，仓库不附带系统框架副本。
+|Three.js |历史浏览器版 3D 渲染 |https://github.com/mrdoob/three.js/tree/r180[r180]，MIT。link:html/build.mjs[页面打包脚本] 将许可文本写入生成页。
+|esbuild |规则与 HTML 打包 |https://github.com/evanw/esbuild/tree/v0.25.12[0.25.12]，MIT。
+|===
+
+== 管弦乐录音
+
+项目使用 https://versilian-studios.com/vsco-community/[Versilian Studios VSCO 2 Community Edition] 的 CC0 乐器单音。处理后的样本保存在 link:macos/Tools/audio/orchestra/[orchestra]，构建时和程序合成音色一起写入音库。link:docs/music.adoc[配乐说明] 记录了原始采样路径、版本和加工方式。
+
+以下文本分别来自锁定版本的依赖包。各项声明仅适用于对应组件。
+
+== Three.js
+
+----
+The MIT License
+
+Copyright © 2010-2025 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+----
+
+== esbuild
+
+----
+MIT License
+
+Copyright (c) 2020 Evan Wallace
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----

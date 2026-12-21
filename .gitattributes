@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.bytes binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.wav binary
+*.fbx binary
+*.glb binary
+*.ttf binary
+*.otf binary
+*.meta text eol=lf
+*.unity text eol=lf

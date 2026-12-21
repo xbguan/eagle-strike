@@ -1,0 +1,84 @@
+= 鹰翼突袭 · Eagle Strike
+:lang: zh-CN
+:toc: left
+:toc-title: 目录
+:sectnums:
+
+《鹰翼突袭》是一款面向桌面横屏的二战风格空战游戏。驾驶战机穿越河谷、港口和雪山，避开防空火力，用机炮清理编队，用炸弹摧毁地面阵地。面对大型首领，可以先打掉独立炮台，减少正面火力。
+
+image::docs/briefing.jpg[鹰翼突袭 Mac 版出击页，第一关河谷攻势,960]
+
+== 选择版本
+
+[cols="1,2,3",options="header"]
+|===
+|目录 |状态 |适用场景
+|link:macos/README.adoc[macos] |主力版本，持续维护 |Unity 6、URP 与 Metal 渲染。独立运行，支持本地多飞行员档案。
+|link:html/[html] |历史版本，冻结维护 |Three.js 浏览器版，用于体验旧版和核对历史表现。进度与 Mac 版分开保存。
+|===
+
+仓库提供源码、运行资源和测试输入。App、DMG、浏览器打包页及大批量验收记录由本地生成。
+
+== 首次运行 Mac 版
+
+使用 macOS 和 Unity 项目指定的 `6000.3.31f1`。仓库已包含打包后的规则、地图、机体和音库，直接从 Unity 启动时可以跳过资源生成步骤。
+
+[source,shell]
+----
+git clone https://github.com/xbguan/eagle-strike.git
+cd eagle-strike
+----
+
+. 在 Unity Hub 中添加 `macos` 目录，等待依赖解析与资源导入完成。
+. 打开 `Assets/Scenes/SampleScene.unity`，点击 Play。
+. 从出击页选择飞行员、难度和任务。首次游玩可从训练档熟悉投弹与机动。
+
+要构建独立 App，请按 link:macos/README.adoc[Mac 构建与验收指南] 执行。规则工具使用 Node.js 22 和 npm。构建完成后可直接打开 `macos/Build/Eagle Strike.app`。
+
+== 飞行手册
+
+[cols="1,3",options="header"]
+|===
+|操作 |按键
+|飞行 |鼠标移动或方向键，机炮自动射击
+|投弹 |鼠标左键或空格
+|暂停与继续 |P 或 Esc
+|切换配乐 |M，保留引擎、枪炮和预警声
+|===
+
+* 战役包含 22 个任务，提供训练、标准、精英三档难度。通关推进航线，星级记录额外目标。
+* 机库有六种机体，可用零件升级机炮、装甲、引擎和投弹挂载。还可参加支线、生存模式与每日试飞。
+* 在出击页右上角新建或切换飞行员。档案保存在本机，改名保留原进度。
+* link:docs/music.adoc[战役配乐] 随敌情、预警和首领阶段变化。第 22 关还有独立的终局乐段。
+
+== 本地验证
+
+从仓库根目录进入 Mac 工程。以下命令检查难度、规则桥接和三档战役回放，保留原有测试输入。
+
+[source,shell]
+----
+cd macos
+npm ci
+node --test Tools/verification/*.test.mjs
+node Tools/verification/parity.mjs
+node Tools/verification/replay.mjs --verify
+----
+
+逻辑回放与实机帧时间分别验收。音频验证、武器逐帧检查和原生构建详见 link:macos/README.adoc[Mac 指南]。
+
+== 运行历史 HTML 版本
+
+在仓库根目录另开终端，安装锁定依赖并生成独立网页。在桌面浏览器中打开 `html/index.html`。
+
+[source,shell]
+----
+cd html
+npm ci
+npm run build
+npm test
+----
+
+== 开发与来源
+
+* link:AGENTS.md[项目规约] 说明维护范围、生成文件、回归测试和提交约定。
+* link:THIRD_PARTY_NOTICES.adoc[第三方组件与素材] 列出引擎、工具、浏览器依赖和管弦乐采样的来源。

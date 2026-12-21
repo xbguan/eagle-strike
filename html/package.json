@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "esbuild": "^0.25.12",
+    "three": "^0.180.0"
+  },
+  "name": "reef-strike",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test combat.test.mjs scenery.test.mjs units.test.mjs boss-parts.test.mjs"
+  }
+}

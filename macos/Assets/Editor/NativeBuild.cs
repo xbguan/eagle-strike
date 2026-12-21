@@ -1,0 +1,43 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+public static class NativeBuild {
+  public static void Smoke() {
+    using(var r=new Rules("")) {
+      if (r.Menu.jobs.Length!=22 || r.Menu.jobs[1].access!="locked") throw new Exception("Campaign access");
+      r.Change(1,0);
+      foreach (Mission job in r.Menu.jobs) {
+        r.Start(job.id,0);
+        for(int i=0;i<240;i++) r.Tick(1.0/60,100,600,false,0,0,true);
+        if(Mathf.Abs(r.Frame.player.x-100)>1 || r.Frame.time<3.99f) throw new Exception(job.title);
+      }
+      foreach (int route in new[]{1,2,3}) {
+        r.Start(1,route);
+        r.Tick(1.0/60,0,650,true,0,0,false);
+      }
+      r.Change(3,0);
+      using(var saved=new Rules(r.Save())) {
+        if(saved.Menu.parts!=80 || saved.Menu.plane.gun!=11) throw new Exception("Persistence");
+      }
+    }
+    Debug.Log("NATIVE_RULES_OK 22 missions, side, survival, daily, upgrade, persistence");
+  }
+  public static void Build() {
+    Smoke();
+    PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneOSX,false);
+    PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneOSX,new[]{GraphicsDeviceType.Metal});
+    PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Standalone,"com.reefstrike.eagle");
+    string folder=Array.IndexOf(Environment.GetCommandLineArgs(),"-separateBuild")>=0?"Build/Current":"Build";
+    Directory.CreateDirectory(folder);
+    var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+      scenes=new[]{"Assets/Scenes/SampleScene.unity"},
+      locationPathName=folder+"/Eagle Strike.app",target=BuildTarget.StandaloneOSX,options=BuildOptions.None
+    });
+    if(report.summary.result!=BuildResult.Succeeded) throw new Exception("Mac build "+report.summary.result);
+    Debug.Log("NATIVE_BUILD_OK "+report.summary.totalSize);
+  }
+}

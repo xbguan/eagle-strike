@@ -1,0 +1,33 @@
+# Workstations and local credentials
+.DS_Store
+._*
+Thumbs.db
+.idea/
+.vscode/
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.key
+*.mobileprovision
+*.log
+node_modules/
+
+# Unity caches and player output (also see macos/.gitignore)
+/macos/Builds/
+/macos/Obj/
+/macos/MemoryCaptures/
+/macos/Recordings/
+/macos/*.csproj
+/macos/*.sln
+/macos/*.user
+/macos/Tools/audio/check.*/
+*.app/
+*.dmg
+
+# Local verification captures and self-contained reports
+/macos/Verification/
+/macos/*验收.html
+/html/*.html
+!/html/shell.html
