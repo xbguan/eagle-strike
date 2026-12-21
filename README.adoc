@@ -10,7 +10,7 @@
 
 《鹰翼突袭》是一款面向 macOS 桌面横屏的二战风格空战游戏。驾驶战机穿越河谷、港口和雪山，避开防空火力，用机炮清理编队，用炸弹摧毁地面阵地。面对大型首领，可以先打掉独立炮台，减少正面火力。
 
-image::docs/briefing.jpg[鹰翼突袭 Mac 版出击页，第一关河谷攻势,960]
+image::https://raw.githubusercontent.com/xbguan/eagle-strike/main/docs/briefing.jpg[鹰翼突袭 Mac 版出击页，第一关河谷攻势,960]
 
 项目仅维护 Mac 原生版，使用 Unity 6、URP 和 Metal。仓库包含游戏源码、运行资源和测试输入。App、DMG 和批量验收记录由本地生成。
 
