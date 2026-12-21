@@ -8,7 +8,7 @@
 
 * 鼠标移动或方向键驾驶，自动开火。左键或空格投弹。
 * P 或 Esc 暂停和继续，M 只切换配乐。退出飞行后可以在基地换机与改装。
-* 主线逐关解锁，训练档可练习后续任务。两版存档独立，Mac 版不会修改浏览器进度。
+* 主线逐关解锁，训练档可练习后续任务。
 
 == 本地飞行员
 
@@ -16,7 +16,7 @@
 
 == 规则和资源
 
-Mac 版独立维护。运行时以 Unity 和 Metal 绘制，系统 JavaScriptCore 运行包内的 FlightRules。规则源码在 `Tools/nativeRules`，使用工程内的 esbuild 构建。已烘焙的模型、地图、主题、航线、声音都在 Assets 内，构建应用或安装包不需要相邻的 HTML 目录。仅在更新音乐时运行 `node Tools/audio/bank.mjs`。从仓库根目录执行以下命令。后续命令默认在 `macos/` 下执行。
+Mac 版独立维护。运行时以 Unity 和 Metal 绘制，系统 JavaScriptCore 运行包内的 FlightRules。规则源码在 `Tools/nativeRules`，使用工程内的 esbuild 构建。构建所需的模型、地图、主题、航线和音库均已存放在 `Assets/` 中。仅在更新音乐时运行 `node Tools/audio/bank.mjs`。从仓库根目录执行以下命令。后续命令默认在 `macos/` 下执行。
 
 [source,shell]
 ----
@@ -67,9 +67,9 @@ grep NATIVE_DONE "$trial/native.log"
 
 每次模拟步进 1/60 秒，默认每 60 步向 Unity 场景提交一次状态。这能检查关卡进度、资源载入、模型缺失和结算。加速模式会跳过中间画面和音频事件，不能用于衡量帧率、完整音效或真实鼠标延迟。加上环境变量 `REEF_REALTIME=14` 可让第 14 关每步绘制一次，设为 `all` 可覆盖全部任务。此模式也按记录驱动输入，不代表真人操作。
 
-== 主题来源与逻辑测试
+== 界面资源与逻辑测试
 
-出击页的字标、飞翼徽章、斜切按钮、飞行指南、基地入口、难度与工具图标由项目的 `../html/shell.html` 导出。Unity 负责界面布局、实时文本、点击与渲染，运行应用不依赖浏览器。重新导出主题资源需要本机 Edge 与 Playwright。主题纹理保留透明通道，导入后开启读取并关闭有损压缩，供原生界面初始化时校准颜色。
+出击页字标、徽章、按钮和图标位于 `Assets/Resources/Theme/`。Unity 负责界面布局、实时文本、点击与渲染。主题纹理保留透明通道，导入后开启读取并关闭有损压缩，供原生界面初始化时校准颜色。
 
 [source,shell]
 ----
@@ -82,7 +82,6 @@ node Tools/verification/stream.mjs
 * `parity.mjs` 在独立进度上检查三档难度、两种进度、主支线共 264 组入口，另外检查救援、升级与上限、支援与涂装、每日限领、暂停生存存档、异常存档回退和侧倾曲线。
 * `stream.mjs` 逐步核对每发炮弹的位置、速度、转弯与武器标志，并抽查旋翼机挂舱和首领炮台的血量与蓄力。
 * `replay.mjs --verify` 使用保存的 66 组输入，逐关检查结算及模拟步数，不更新预期值。只有主动更新参考输入时才运行不带 `--verify` 的命令。
-* 旧版地形水陆判定和关卡缩略图的重新导入单独放在 `Tools/world/importSurface.mjs`。仅在主动重新导入旧版美术时需要历史源码。
 
 == 实机帧时间
 
@@ -102,36 +101,18 @@ grep -E 'EAGLE_READY|NATIVE_(UI|WORLD|MESH|SUPPORT)_OK|NATIVE_(RELIEF|FIELD|PROF
 
 == 地形与破坏检查
 
-* `CraterRelief.cs` 按命中范围替换局部三角形，每 4 个游戏单位重新取样。战机坠地、地面投弹与机甲爆炸可改变地面。水面保留水花和泡沫。建筑废墟、树冠和碎片沿新地表落位，关卡逻辑仍使用 HTML 的海岸与命中规则。
+* `CraterRelief.cs` 按命中范围替换局部三角形，每 4 个游戏单位重新取样。战机坠地、地面投弹与机甲爆炸可改变地面。水面保留水花和泡沫。建筑废墟、树冠和碎片沿新地表落位。水陆判定由 `Tools/world/shore.mjs` 提供。
 * `NATIVE_MESH_OK` 检查提交给 Unity 的网格高度、同点重复投弹和整圈复位。`NATIVE_RELIEF` 记录首次命中与 180 步后的凹陷和隆起。`bombRelief.jpg`、`snowRelief.jpg` 临时改变相机角度并隐藏主机和战斗粒子，以便检查坑壁。实际视角使用同时间点的 `bomb180.jpg`、`snow180.jpg`。
 * 训练回放核验每关十段地形网格边界。第 1 关的 `NATIVE_FIELD` 按预设机位抽样地表颜色，防止滚动后地面消失。若替换该关美术，需同时复核取样阈值。
-
-== 可选的旧版对照与美术重导
-
-本节只用于排查历史差异。两版难度已分开，旧版脚本不参与 Mac 构建、打包或日常验收。旧版的战斗结果不能作为新规则的预期值。
-
-* 在同一台机器安装 Edge 并使 Node 能解析 Playwright。所有测试用独立进度，不操作玩家存档。每次运行用新的空目录。
-* `paired.cjs` 对 HTML 构建的副本注入 60 Hz 步进，使用和原生版相同的输入。若打包器导致注入位置失效，脚本会中止。此项跳过绘制与混音，检查逐关结果。
-* `visual.cjs` 由 HTML 源模块构建，保留渲染和特效。取标准档初始机体，鼠标保持 (0,650)，第一步投弹。对应原生 `-flightCheck` 自动核验地面和水面、坠机、停滚及连续冲击。两版采用相同的事件时间轴，烟尘随机分布无需逐像素一致。
 * 在 `-flightCheck` 下，第 1 关的 `WorldCheck` 检查特定房屋和树冠。更换第 1 关网格后应重新核实抽样位置，保留对邻近网格不受影响的断言。
 
-[source,shell]
-----
-trial=$(mktemp -d)
-node Tools/verification/paired.cjs "$trial/results"
-node Tools/verification/visual.cjs "$trial/images"
-node Tools/fleet/verify.mjs
-bash Tools/audio/verify.sh
-----
+== 机体资源检查
 
-更新 HTML 地面破坏几何后使用 `node Tools/world/damage.mjs` 重新导出。主力机翼型桨叶由 Blender 生成，现有三维机体与挂点继续复用。下列步骤仅用于重制资源。
+在 `macos/` 中运行以下命令，验证机体与武器挂点。
 
 [source,shell]
 ----
-/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python Tools/fleet/machining.py
-node Tools/fleet/export.mjs
 node Tools/fleet/verify.mjs
-node Tools/verification/atlas.mjs
 ----
 
 == 机动目标、武器与逐帧对照
@@ -152,9 +133,8 @@ grep -E 'NATIVE_(SIGHTS_OK|CONTACT|SUB|GUN|PROFILES_OK|DONE)' "$trial/native.log
 ----
 
 * `movement.mjs` 将 Mac 独立战斗实例与 Mac 所用的规则桥逐步比对。扣除地图滚动后检查移动距离、车身和炮塔角度，并核对喷火范围、编队模型及 HUD 避让。发射车展开与潜艇下潜另有定点测试。
-* `arsenal.mjs` 在内存中为射击事件添加发射单位来源，生成 本地文件 `Verification/Mac武器清单.html`。统计值仅代表这些回放中发生的攻击。
+* `arsenal.mjs` 在内存中为射击事件添加发射单位来源，生成本地文件 `Verification/Mac武器清单.html`。统计值仅代表这些回放中发生的攻击。
 * `targets.mjs` 定位每关首次打中炮台前一帧至后五帧及炮台被毁、锁定、蓄力和非闪烁时刻。同一帧只记录一次。Mac 使用 `REEF_REALTIME=compare` 可只跑关键帧与开场检查。全量验收另跑实速和加速回放，实速段不截图。
-* 本地文件 `Verification/炮台逐帧.html` 保留分支前的慢放、全景与局部放大。检查目标坐标、血量、受击计时和已提交的入屏血条数。十种首领均使用独立左右武器网格，逐个核对投影位置与显隐。精准投弹能命中单侧武器，范围爆炸对机身的伤害只计算一次。
+* 逐帧检查目标坐标、血量、受击计时和已提交的入屏血条数。十种首领均使用独立左右武器网格，逐个核对投影位置与显隐。精准投弹能命中单侧武器，范围爆炸对机身的伤害只计算一次。
 * `targets.mjs` 同时从标准档通关回放中选取双炮重坦开火、三机编队入场、喷火预警与喷射四个时间点。原生版在取样前连续更新特效。阵地预警锁定方向，喷射时用当前火焰长度与两侧边界判伤，压制或炸毁后停火。每次点火单独计次。
-* `html/units.test.mjs` 另以关闭玩家开火及伤害的观察样本核对出场和攻击排程。真实通关记录始终使用正常武器、伤害和补给规则。
-* 画面抽样与规则比对分开记录，无法以得分相同推断颜色、声像或手感完全相同。原作证据范围见 本地文件 `Verification/原作敌情.html`。
+* 画面抽样与规则比对分开记录，无法以得分相同推断颜色、声像或手感完全相同。

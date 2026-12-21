@@ -4,20 +4,11 @@
 :toc-title: 目录
 :sectnums:
 
-《鹰翼突袭》是一款面向桌面横屏的二战风格空战游戏。驾驶战机穿越河谷、港口和雪山，避开防空火力，用机炮清理编队，用炸弹摧毁地面阵地。面对大型首领，可以先打掉独立炮台，减少正面火力。
+《鹰翼突袭》是一款面向 macOS 桌面横屏的二战风格空战游戏。驾驶战机穿越河谷、港口和雪山，避开防空火力，用机炮清理编队，用炸弹摧毁地面阵地。面对大型首领，可以先打掉独立炮台，减少正面火力。
 
 image::docs/briefing.jpg[鹰翼突袭 Mac 版出击页，第一关河谷攻势,960]
 
-== 选择版本
-
-[cols="1,2,3",options="header"]
-|===
-|目录 |状态 |适用场景
-|link:macos/README.adoc[macos] |主力版本，持续维护 |Unity 6、URP 与 Metal 渲染。独立运行，支持本地多飞行员档案。
-|link:html/[html] |历史版本，冻结维护 |Three.js 浏览器版，用于体验旧版和核对历史表现。进度与 Mac 版分开保存。
-|===
-
-仓库提供源码、运行资源和测试输入。App、DMG、浏览器打包页及大批量验收记录由本地生成。
+项目仅维护 Mac 原生版，使用 Unity 6、URP 和 Metal。仓库包含游戏源码、运行资源和测试输入。App、DMG 和批量验收记录由本地生成。
 
 == 首次运行 Mac 版
 
@@ -66,19 +57,7 @@ node Tools/verification/replay.mjs --verify
 
 逻辑回放与实机帧时间分别验收。音频验证、武器逐帧检查和原生构建详见 link:macos/README.adoc[Mac 指南]。
 
-== 运行历史 HTML 版本
-
-在仓库根目录另开终端，安装锁定依赖并生成独立网页。在桌面浏览器中打开 `html/index.html`。
-
-[source,shell]
-----
-cd html
-npm ci
-npm run build
-npm test
-----
-
 == 开发与来源
 
 * link:AGENTS.md[项目规约] 说明维护范围、生成文件、回归测试和提交约定。
-* link:THIRD_PARTY_NOTICES.adoc[第三方组件与素材] 列出引擎、工具、浏览器依赖和管弦乐采样的来源。
+* link:THIRD_PARTY_NOTICES.adoc[第三方组件与素材] 列出引擎、构建工具和管弦乐采样的来源。
