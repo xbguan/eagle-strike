@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -8,6 +9,34 @@ public sealed class FlightAudio : MonoBehaviour
     volatile FlightMix mix;
     AudioClip carrier;
     AudioSource output;
+
+    volatile bool speechReady, speechPaused, speaking;
+    public int SpeechFrames { get { return System.Threading.Volatile.Read(ref speechFrames); } }
+    int speechFrames;
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+    const string RadioLibrary="@executable_path/../PlugIns/libEagleRadio.dylib";
+    [DllImport(RadioLibrary)] static extern int ERInitialize(int rate);
+    [DllImport(RadioLibrary)] static extern void ERSpeak([MarshalAs(UnmanagedType.LPUTF8Str)] string text,int sender,float volume);
+    [DllImport(RadioLibrary)] static extern void ERCancel();
+    [DllImport(RadioLibrary)] static extern int ERMix([In,Out] float[] data,int samples,int channels);
+#endif
+
+    public void Speak(int sender,string text,float volume)
+    {
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+        if(!speechReady || speechPaused || volume<=0 || string.IsNullOrEmpty(text)) return;
+        ERSpeak(text,sender,volume);
+        speaking=true;
+#endif
+    }
+    public void CancelSpeech()
+    {
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+        if(!speaking)return;
+        speaking=false;
+        ERCancel();
+#endif
+    }
 
     void Awake()
     {
@@ -19,6 +48,14 @@ public sealed class FlightAudio : MonoBehaviour
         }
         int rate = Math.Max(8000, AudioSettings.outputSampleRate);
         mix = new FlightMix(data.bytes, rate);
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+        try {
+            speechReady=ERInitialize(rate)!=0;
+            if(!speechReady) Debug.LogWarning("Mandarin voice unavailable. Keeping radio captions.");
+        } catch(Exception error) {
+            Debug.LogWarning("Local radio unavailable: "+error.Message);
+        }
+#endif
         output = GetComponent<AudioSource>();
         output.playOnAwake = false;
         output.loop = true;
@@ -67,7 +104,11 @@ public sealed class FlightAudio : MonoBehaviour
     public void Phase(int phase) => mix?.Phase(phase);
     public void Sector(int index) => mix?.Sector(index);
     public void Play(string type, float size, float x) => mix?.Play(type, size, x);
-    public void Pause(bool paused) => mix?.Pause(paused);
+    public void Pause(bool paused)
+    {
+        speechPaused=paused;
+        mix?.Pause(paused);
+    }
     public void Music(bool enabled) => mix?.Music(enabled);
     public void Levels(float music, float effects) => mix?.Levels(music, effects);
 
@@ -76,10 +117,18 @@ public sealed class FlightAudio : MonoBehaviour
         var active = mix;
         if (active != null) active.Render(data, channels);
         else Array.Clear(data, 0, data.Length);
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+        if(speaking && !speechPaused && active!=null)
+        {
+            int n=ERMix(data,data.Length,channels);
+            if(n>0)System.Threading.Interlocked.Add(ref speechFrames,n);
+        }
+#endif
     }
 
     void OnDestroy()
     {
+        CancelSpeech();
         mix = null;
         if (output && output.clip == carrier)
         {

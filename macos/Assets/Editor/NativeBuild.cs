@@ -26,6 +26,29 @@ public static class NativeBuild {
     }
     Debug.Log("NATIVE_RULES_OK 22 missions, side, survival, daily, upgrade, persistence");
   }
+  static void RunTool(string tool,string arguments) {
+    var info=new System.Diagnostics.ProcessStartInfo(tool,arguments) {
+      WorkingDirectory=Path.GetDirectoryName(Application.dataPath),
+      UseShellExecute=false,RedirectStandardError=true
+    };
+    using(var process=System.Diagnostics.Process.Start(info)) {
+      string errors=process.StandardError.ReadToEnd();
+      process.WaitForExit();
+      if(process.ExitCode!=0)throw new Exception(tool+" exited "+process.ExitCode+" "+errors);
+    }
+  }
+  static void InstallRadio(string app) {
+    string plugins=Path.Combine(app,"Contents","PlugIns");
+    Directory.CreateDirectory(plugins);
+    string lib=Path.Combine(plugins,"libEagleRadio.dylib");
+    RunTool("/usr/bin/clang","-fobjc-arc -fblocks -dynamiclib -O2 -arch x86_64 -arch arm64 "+
+      "-mmacosx-version-min=12.0 -framework AVFoundation -framework Foundation -framework AVFAudio "+
+      "-Wl,-install_name,@rpath/libEagleRadio.dylib Tools/audio/EagleRadio.m -o \""+lib+"\"");
+    // Seal nested code before signing the outer app.
+    RunTool("/usr/bin/codesign","--force --sign - --timestamp=none \""+lib+"\"");
+    RunTool("/usr/bin/codesign","--force --sign - --timestamp=none \""+app+"\"");
+    RunTool("/usr/bin/codesign","--verify --deep --strict \""+app+"\"");
+  }
   public static void Build() {
     Smoke();
     PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneOSX,false);
@@ -39,6 +62,7 @@ public static class NativeBuild {
       locationPathName=folder+"/Eagle Strike.app",target=BuildTarget.StandaloneOSX,options=BuildOptions.None
     });
     if(report.summary.result!=BuildResult.Succeeded) throw new Exception("Mac build "+report.summary.result);
+    InstallRadio(report.summary.outputPath);
     Debug.Log("NATIVE_BUILD_OK "+report.summary.totalSize+" "+report.summary.outputPath);
   }
 }

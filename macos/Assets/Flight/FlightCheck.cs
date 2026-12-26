@@ -316,6 +316,39 @@ public sealed partial class Sortie {
       yield break;
     }
     Photograph("briefing");
+    if(Environment.GetEnvironmentVariable("REEF_REALTIME")=="speech"){
+      Launch(1);
+      sound.Music(false);
+      sound.Levels(0,0);
+      CheckDispatches();
+      for(int sender=0;sender<3;sender++){
+        int speechStart=sound.SpeechFrames;
+        sound.Speak(sender,sender==0?SpokenOrder(0,voices[0]):sender==1?spokenField[9]:spokenReports[0],.8f);
+        float deadline=Time.realtimeSinceStartup+4;
+        while(sound.SpeechFrames-speechStart<12000 && Time.realtimeSinceStartup<deadline)yield return end;
+        if(sound.SpeechFrames-speechStart<12000)throw new Exception("Speech output missing "+sender);
+        if(sender==0){
+          sound.Pause(true);
+          yield return end;yield return end;
+          int atPause=sound.SpeechFrames;
+          for(int i=0;i<6;i++)yield return end;
+          if(sound.SpeechFrames!=atPause)throw new Exception("Paused radio advanced");
+          sound.Pause(false);
+        }
+        float audible=Time.realtimeSinceStartup+1.9f;
+        while(Time.realtimeSinceStartup<audible)yield return end;
+        Debug.Log("NATIVE_SPEECH sender="+sender+" frames="+(sound.SpeechFrames-speechStart));
+        sound.CancelSpeech();
+      }
+      yield return end;yield return end;
+      int atMute=sound.SpeechFrames;
+      sound.Speak(1,"无线电静音",0);
+      for(int i=0;i<32;i++)yield return end;
+      if(sound.SpeechFrames!=atMute)throw new Exception("Muted radio advanced");
+      Debug.Log("NATIVE_SPEECH_OK");
+      Application.Quit(0);
+      yield break;
+    }
     if(Environment.GetEnvironmentVariable("REEF_REALTIME")=="operations"){
       yield return CheckOperations();
       Application.Quit(0);

@@ -83,6 +83,14 @@ public sealed partial class Sortie {
   }
 
   void CheckDispatches(){
+    if(spokenReports.Length!=reports.Length||spokenField.Length!=fieldCalls.Length)
+      throw new Exception("Missing spoken reports");
+    foreach(var lines in new[]{spokenField,spokenReports})
+      foreach(string line in lines)if(string.IsNullOrEmpty(line))throw new Exception("Empty radio order");
+    if(SpokenOrder(0,rescueCall)==SpokenOrder(0,voices[0])||
+       SpokenOrder(9,noContact)==SpokenOrder(9,voices[9])||
+       SpokenOrder(7,weakVolley)==SpokenOrder(7,voices[7]))
+      throw new Exception("Wrong spoken order for reused call sign");
     var contact=new FlightFrame{
       status="playing",assault=true,player=new Pilot{hp=4},
       units=Array.Empty<Actor>(),warnings=Array.Empty<WarningMark>()
@@ -118,6 +126,16 @@ public sealed partial class Sortie {
     contact.units=new[]{new Actor{kind="boss",capacity=5,port=0,starboard=0}};
     RadioTraffic(contact,true);
     if(callIndex!=19)throw new Exception("Both guns down");
+    ClearRadio();
+    contact.time=20;contact.boss=false;
+    contact.units=new[]{new Actor{id=17,model="roofRocket",hp=4,y=100}};
+    contact.events=Array.Empty<Cue>();
+    RadioTraffic(contact,false);
+    if(emplacementCall!=17||transmission!=fieldCalls[12])throw new Exception("Roof contact");
+    contact.time+=.3f;
+    contact.events=new[]{new Cue{type="roof",source=17}};
+    RadioTraffic(contact,false);
+    if(callIndex!=20||emplacementCall!=0||transmission!=fieldCalls[15])throw new Exception("Stale roof order");
     ClearRadio();
     Debug.Log("NATIVE_RADIO_OK 9 pairs of air and ground reports, fuse, repeated sweep and exposed core");
   }

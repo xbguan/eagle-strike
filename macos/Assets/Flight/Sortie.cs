@@ -88,6 +88,7 @@ public sealed partial class Sortie : MonoBehaviour {
     PlayerPrefs.Save();
   }
   void OnDestroy() {
+    if(sound&&!check)sound.CancelSpeech();
     CloseSettings();
     rules?.Dispose();
     if(weather)Destroy(weather);

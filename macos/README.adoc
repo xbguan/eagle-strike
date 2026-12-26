@@ -28,7 +28,7 @@
 * 第 12、15、17、18、20、21、22 关的强袭路线包含楼顶火箭兵。第 6、14 关仍需判断发射车的移动方向。第 17 关留意钟塔下的喷火窗口。
 * 强袭中，机枪楼、窗口喷火楼和楼顶火箭阵地受损至一半耐久时，屋顶破裂，武器永久停火。完整摧毁后才计入击毁数。炮手和武器属于同一个目标。
 * 王牌首领每拍预警出现后瞄准点固定，下一拍再取当前位置。截击成功只打断第一次反击的首拍，摧毁侧炮则让对应火力永久退出。
-* 无线电使用角色呼号、提示音和中文字幕。关闭配乐保留战斗提示。
+* 4.0.2 的独立应用使用本机普通话语音、角色呼号和中文字幕。关闭配乐保留战斗提示和播报。无线电音量为零时只显示电文。
 
 == 本地飞行员
 
@@ -59,7 +59,9 @@ bash Tools/audio/verify.sh
 
 == 本机 DMG
 
-运行 `bash Tools/make-dmg.sh`。脚本根据 `ProjectSettings/ProjectVersion.txt` 选择 Unity，在独立临时目录构建 App，只将游戏和「应用程序」快捷方式放入镜像。签名和镜像校验通过后替换 `Build/Eagle Strike.dmg`，退出时清理本次临时文件。日志位于 `Logs/NativeBuild.log`。App 和 DMG 均不进 Git。
+构建机需要 Xcode 命令行工具。运行 `bash Tools/make-dmg.sh`。脚本根据 `ProjectSettings/ProjectVersion.txt` 选择 Unity，在独立临时目录构建 App，只将游戏和「应用程序」快捷方式放入镜像。签名和镜像校验通过后替换 `Build/Eagle Strike.dmg`，退出时清理本次临时文件。日志位于 `Logs/NativeBuild.log`。App 和 DMG 均不进 Git。
+
+`NativeBuild.Build` 同时将 `Tools/audio/EagleRadio.m` 编译为通用动态库并随应用签名。只在独立应用内启用系统人声，编辑器播放模式保留呼号与字幕。将 `REEF_REALTIME` 设为 `speech` 并使用下文的 `-flightCheck` 入口，可在隔离进度下检查三名角色、暂停与静音。
 
 本机镜像使用本地测试签名，面向其他机器发行还需使用发行证书签名并办理公证。下文命令使用安装后的游戏，执行前确认已安装本次构建的版本。
 

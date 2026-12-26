@@ -141,6 +141,46 @@ public sealed partial class Sortie {
   const string rescueCall="猎鹰一号，装甲已补满。重新接战！";
   const string noContact="呼叫猎鹰一号！可以请求救援。";
   const string lowArmor="还剩一层装甲，别硬拼！";
+  // The full reports stay on the HUD. Spoken orders must fit the contact window.
+  static readonly string[] spokenReports={
+    "轰炸机沿河逼近！","友机还在山口！","谷仓旁发现跑道！","船队困在闸门下游！",
+    "沿钢轨找装卸线！","别让专列进站！","发现引航船！","掩护扫雷船过湾！",
+    "守住回港航线！","从西侧水道接近！","护航机正在穿云！","履带印通往锯木场！",
+    "破冰舰逼近港口！","山顶炮位转向了！","车站还有灯！","掩护渡船离岸！",
+    "守住石桥！","干扰来自林间跑道！","拦住追兵，掩护渡船！","飞艇冲向机场！",
+    "撤离车队在等天亮！","最后一辆车，守住走廊！"
+  };
+  static readonly string[] spokenField={
+    "俯冲机接近！","打掉探照灯！","截击布雷机！","避开浮雷！",
+    "网下有防空炮！","瞄准车头！","机车已毁，当心！","车钩断了！",
+    "快艇点射！","躲开空爆弹！","上下躲避！","快横移！",
+    "屋顶火箭兵！","避开喷火窗口！","机枪楼，快横移！","火力点已停火！"
+  };
+  static string SpokenOrder(int index,string line){
+    if(line==noContact)return "可救援！";
+    if(line==lowArmor)return "只剩一层装甲！";
+    if(line==rescueCall)return "装甲恢复，重新接战！";
+    if(line==missedOrder)return "截击失败，当心炮火！";
+    if(line==weakVolley)return "趁现在拆掉两侧炮位！";
+    if(index==7&&line!=voices[7])return "盯紧两侧炮口！";
+    switch(index){
+      case 0:return "猎鹰一号，准许起飞！";
+      case 3:return "全队返航！";
+      case 4:return "截击成功，首轮受阻！";
+      case 9:return "请回答！";
+      case 10:return "补给已经空投！";
+      case 15:return "装甲告急，避开火线！";
+      case 16:return "我们回家！";
+      case 17:return "发现潜艇，留一枚炸弹！";
+      case 21:return "友机已穿过防线！";
+      case 22:return "发现维修伞！";
+      case 25:return "敌台已毁，炮火减弱！";
+      case 26:return "信号切断，专列减速！";
+      case 28:return "目标达成，当心炮火！";
+      case 29:return "最后一辆车，顶住！";
+      default:return line;
+    }
+  }
   static readonly string radioGlyphs=string.Concat(operators)+string.Concat(voices)+string.Concat(fieldCalls)+
     missedOrder+weakVolley+watchGuns+rescueCall+noContact+lowArmor;
   int fieldMask,activeWarning=-1,escortAlert,emplacementCall;
@@ -156,7 +196,11 @@ public sealed partial class Sortie {
     goalReported=false;
     callEnd=0;
     spotted=warningSent=damaged=orderReported=groundReported=crewAlert=radioPaused=false;
+    EndTransmission();
+  }
+  void EndTransmission(){
     sound.Radio(false);
+    if(!check)sound.CancelSpeech();
   }
   void RejoinFlight(){
     // Rescue continues this sortie. A previous interception is no longer news.
@@ -172,7 +216,7 @@ public sealed partial class Sortie {
     radioPaused=pause;
     sound.Radio(!pause&&callIndex>=0&&radioLevel>0&&frame.time<callEnd);
   }
-  void Transmit(int index,float time,string line=null){
+  void Transmit(int index,float time,string line=null,string spoken=null){
     activeWarning=-1;
     emplacementCall=0;
     transmission=line??voices[index];
@@ -181,13 +225,14 @@ public sealed partial class Sortie {
     callEnd=time+2.9f;
     if(radioLevel==0||radioPaused)return;
     sound.Dispatch(index/10,.2f*radioLevel);
+    if(!check)sound.Speak(index/10,spoken??SpokenOrder(index,transmission),.2f*radioLevel);
     sound.Radio(true);
   }
   bool ReportField(FlightFrame f,int index,int sender){
     int bit=1<<index;
     if((fieldMask&bit)!=0)return false;
     fieldMask|=bit;
-    Transmit(sender*10,f.time,fieldCalls[index]);
+    Transmit(sender*10,f.time,fieldCalls[index],spokenField[index]);
     return true;
   }
   static bool CoreExposed(FlightFrame f){
@@ -205,7 +250,7 @@ public sealed partial class Sortie {
     // as soon as the lane is clear, even for a repeat of the same attack.
     if(danger>=0){
       if(activeWarning!=danger){
-        Transmit(10,f.time,fieldCalls[danger]);
+        Transmit(10,f.time,fieldCalls[danger],spokenField[danger]);
         activeWarning=danger;
       }
       return true;
@@ -213,7 +258,7 @@ public sealed partial class Sortie {
     if(activeWarning>=0){
       activeWarning=callIndex=-1;
       callEnd=f.time;
-      sound.Radio(false);
+      EndTransmission();
     }
     return false;
   }
@@ -229,7 +274,7 @@ public sealed partial class Sortie {
     if(f.time>=callEnd&&callIndex>=0){
       callIndex=-1;
       emplacementCall=0;
-      sound.Radio(false);
+      EndTransmission();
     }
     if(f.assault&&WarnPilot(f))return;
     if(f.boss&&!wasBoss){
@@ -279,7 +324,7 @@ public sealed partial class Sortie {
       if(f.events!=null)foreach(var cue in f.events){
         if(cue.type!="roof")continue;
         if(emplacementCall>0&&cue.source==emplacementCall){
-          transmission=fieldCalls[15];
+          Transmit(20,f.time,fieldCalls[15],spokenField[15]);
           callEnd=f.time+2;
           emplacementCall=0;
           fieldMask|=1<<15;
@@ -331,7 +376,7 @@ public sealed partial class Sortie {
     }
     if(!spotted&&f.time>5){
       spotted=true;
-      if(route==0||route==4)Transmit(20,f.time,reports[selectedId-1]);
+      if(route==0||route==4)Transmit(20,f.time,reports[selectedId-1],spokenReports[selectedId-1]);
       else Transmit(route==1?5:1,f.time);
       return;
     }
