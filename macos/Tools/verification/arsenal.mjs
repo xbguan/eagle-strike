@@ -91,7 +91,7 @@ names.siege='双炮重坦'
 names.twinMG='双联防空机枪'
 names.cutter='高速突击艇'
 const weapons={tracer:'曳光弹',shell:'炮弹',flak:'高射弹',flame:'火焰'}
-const patterns={plain:'直射',burst:'点射',arc:'弧射',follow:'中路慢弹',sweep:'横扫',lock:'锁定',missile:'导弹',jet:'持续喷射'}
+const patterns={plain:'直射',pod:'旋翼机炮舱直射',burst:'点射',arc:'弧射',follow:'中路慢弹',sweep:'横扫',lock:'锁定',missile:'导弹',jet:'持续喷射'}
 const groups={fighter:'空中',bomber:'空中',tank:'地面',fort:'地面',depot:'地面',boat:'海上',sweep:'战术',boss:'首领'}
 const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const num=n=>n.toLocaleString('zh-CN')
