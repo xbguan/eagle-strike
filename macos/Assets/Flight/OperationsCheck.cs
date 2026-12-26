@@ -32,7 +32,9 @@ public sealed partial class Sortie {
       Launch(id,4);
       bool caught=false;
       for(int tick=0;tick<3900&&frame.status=="playing";tick++){
-        float x=(float)(id==8?465*Math.Sin(tick*.87/60+1):530*Math.Sin(tick/60d));
+        // Enter the station from the east to clear the roof volley before
+        // the second train arrives. No changes to armour or enemy timing.
+        float x=(float)(id==8?465*Math.Sin(tick*.87/60+1):530*Math.Sin(tick/60d+(id==15?2.2:0)));
         bool wasBoss=frame.boss;
         rules.Tick(1d/60,x,id==8?650:649,false,0,0,true);
         foreach(var u in frame.units){
