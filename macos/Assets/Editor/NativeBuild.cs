@@ -37,7 +37,7 @@ public static class NativeBuild {
       if(process.ExitCode!=0)throw new Exception(tool+" exited "+process.ExitCode+" "+errors);
     }
   }
-  static void InstallRadio(string app) {
+  static void InstallPlugins(string app) {
     string plugins=Path.Combine(app,"Contents","PlugIns");
     Directory.CreateDirectory(plugins);
     string lib=Path.Combine(plugins,"libEagleRadio.dylib");
@@ -46,6 +46,7 @@ public static class NativeBuild {
       "-Wl,-install_name,@rpath/libEagleRadio.dylib Tools/audio/EagleRadio.m -o \""+lib+"\"");
     // Seal nested code before signing the outer app.
     RunTool("/usr/bin/codesign","--force --sign - --timestamp=none \""+lib+"\"");
+    RunTool("/bin/bash","Tools/update/install.sh \""+app+"\"");
     RunTool("/usr/bin/codesign","--force --sign - --timestamp=none \""+app+"\"");
     RunTool("/usr/bin/codesign","--verify --deep --strict \""+app+"\"");
   }
@@ -62,7 +63,7 @@ public static class NativeBuild {
       locationPathName=folder+"/Eagle Strike.app",target=BuildTarget.StandaloneOSX,options=BuildOptions.None
     });
     if(report.summary.result!=BuildResult.Succeeded) throw new Exception("Mac build "+report.summary.result);
-    InstallRadio(report.summary.outputPath);
+    InstallPlugins(report.summary.outputPath);
     Debug.Log("NATIVE_BUILD_OK "+report.summary.totalSize+" "+report.summary.outputPath);
   }
 }

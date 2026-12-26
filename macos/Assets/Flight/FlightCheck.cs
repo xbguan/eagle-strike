@@ -224,47 +224,43 @@ public sealed partial class Sortie {
     ToggleMusic();
     if(!music||CurrentSetting(3)!=2||effectsLevel!=3)throw new Exception("Volume restore");
     SelectSetting(0,1);SelectSetting(1,0);SelectSetting(2,0);SelectSetting(3,5);SelectSetting(4,4);SelectSetting(5,4);
-    if(releaseRequest!=null)throw new Exception("Unexpected automatic check");
-    ReadRelease(200,"{\"version\":\""+Application.version+"\",\"hasReleasePage\":false}");
-    if(releasePage!=null||releaseMessage!="当前已是最新版本")throw new Exception("Current version");
-    ReadRelease(200,"{\"version\":\"2.99.99\",\"hasReleasePage\":true}");
-    if(releasePage!=null||releaseMessage!="当前已是最新版本")throw new Exception("Older version");
+    if(checkedOnLaunch||UpdateBusy)throw new Exception("Test accessed the network");
+    ApplyUpdateState(UpdateState.Available,Application.version);
+    if(updateState!=UpdateState.Current)throw new Exception("Current version");
+    ApplyUpdateState(UpdateState.Available,"2.99.99");
+    if(updateState!=UpdateState.Current)throw new Exception("Older version");
     var local=Version.Parse(Application.version);
     string next=new Version(local.Major,local.Minor,local.Build+9).ToString();
-    ReadRelease(200,"{\"version\":\""+next+"\",\"hasReleasePage\":true,\"url\":\"https://example.invalid\"}");
-    if(releasePage!=ReleaseRoot+"releases/"+next+"/index.html")throw new Exception("Release destination");
+    ApplyUpdateState(UpdateState.Available,next);
+    if(!UpdateReady||!releaseMessage.Contains(next)||UpdateButton!="下载并安装")throw new Exception("Update action");
     yield return end;
     Photograph("settingsNewer");
-    ReadRelease(200,"{\"version\":\""+next+"\",\"hasReleasePage\":false}");
-    if(releasePage!=null||!releaseMessage.Contains("下载暂未开放"))throw new Exception("Unpublished package");
+    CloseSettings();
+    if(!UpdateReady)throw new Exception("Lost update on closing settings");
     yield return end;
-    Photograph("settingsPending");
-    ReadRelease(200,"{\"version\":\""+next+"\"}");
-    if(releasePage!=null||!releaseMessage.Contains("下载暂未开放"))throw new Exception("Missing page flag");
-    foreach(string invalid in new[]{"bad","{}","{\"version\":\"3.1\"}","{\"version\":\"3.1.0-beta\"}","{\"version\":\"3.1.0.1\"}"}){
-      ReadRelease(200,invalid);
-      if(releasePage!=null||releaseMessage!="无法识别版本信息")throw new Exception("Invalid manifest");
+    Photograph("homeUpdate");
+    settingsOpen=true;
+    foreach(string invalid in new[]{null,"bad","3.1","3.1.0-beta","3.1.0.1"}){
+      ApplyUpdateState(UpdateState.Available,invalid);
+      if(UpdateReady||updateState!=UpdateState.Failed)throw new Exception("Invalid version");
     }
-    ReadRelease(404,null);
-    if(releaseMessage!="未找到版本清单")throw new Exception("Missing manifest");
-    ReadRelease(403,null);
-    if(releaseMessage!="检查受限，请稍后再试")throw new Exception("Access denied");
-    ReadRelease(429,null);
-    if(releaseMessage!="检查受限，请稍后再试")throw new Exception("Rate limit");
-    ReadRelease(0,null);
-    if(releaseMessage!="无法连接更新服务，请稍后重试")throw new Exception("Offline");
+    ApplyUpdateState(UpdateState.Installing);
+    CheckRelease();
+    if(!UpdateBusy||checkedOnLaunch)throw new Exception("Duplicate installer");
+    ApplyUpdateState(UpdateState.Idle);
+    if(UpdateBusy||UpdateReady)throw new Exception("Cancel update");
     if(Environment.GetEnvironmentVariable("REEF_CHECK_RELEASE")=="1"){
       CheckRelease();
-      var pending=releaseRequest;
       CheckRelease();
-      if(releaseRequest!=pending)throw new Exception("Duplicate version check");
-      while(releaseRequest!=null)yield return end;
+      float deadline=Time.realtimeSinceStartup+60;
+      while(UpdateBusy&&Time.realtimeSinceStartup<deadline)yield return end;
+      if(UpdateBusy)throw new Exception("Release timeout");
       yield return end;
       Photograph("settingsLive");
-      Debug.Log("NATIVE_RELEASE "+releaseMessage);
+      Debug.Log("NATIVE_RELEASE "+updateState+" "+releaseMessage);
     }
     CloseSettings();
-    if(settingsOpen||releaseRequest!=null||save!=rules.Save())throw new Exception("Settings changed progress");
+    if(settingsOpen||UpdateBusy||save!=rules.Save())throw new Exception("Settings changed progress");
     Debug.Log("NATIVE_SETTINGS_OK version="+Application.version);
   }
   // Opt-in local player smoke run. It never writes to the player's save.

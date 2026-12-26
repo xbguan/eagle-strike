@@ -1,66 +1,74 @@
 using System;
+using System.Runtime.InteropServices;
 using UnityEngine;
-using UnityEngine.Networking;
 
 public sealed partial class Sortie {
-  const string ReleaseRoot="https://pub-1e1f545f77e94eeb85f73105f3c895ca.r2.dev/";
-  [Serializable] sealed class ReleaseInfo {
-    public string version="";
-    public bool hasReleasePage=false;
-  }
-  UnityWebRequest releaseRequest;
-  string releasePage;
-  const string UpdateHint="手动检查正式发布的版本";
+  // Matches the native bridge. Sparkle owns the download, verification and restart.
+  enum UpdateState { Idle, Checking, Available, Current, Failed, Installing }
+  const string UpdateLibrary="@executable_path/../PlugIns/libEagleUpdate.dylib";
+  [DllImport(UpdateLibrary)] static extern void EagleUpdateCheck();
+  [DllImport(UpdateLibrary)] static extern void EagleUpdateInstall();
+  [DllImport(UpdateLibrary)] static extern int EagleUpdateState();
+  [DllImport(UpdateLibrary)] static extern IntPtr EagleUpdateVersion();
+
+  UpdateState updateState;
+  bool checkedOnLaunch;
+  float nextReleasePoll;
+  const string UpdateHint="可在游戏内下载并安装更新";
   string releaseMessage=UpdateHint;
+  bool UpdateBusy=>updateState==UpdateState.Checking||updateState==UpdateState.Installing;
+  bool UpdateReady=>updateState==UpdateState.Available;
+  string UpdateButton=>UpdateReady?"下载并安装":updateState==UpdateState.Checking?"检查中…":
+    updateState==UpdateState.Installing?"正在更新…":updateState==UpdateState.Failed?"重新检查":"检查更新";
 
   void CloseSettings(){
     settingsOpen=false;
-    if(releaseRequest!=null){
-      releaseRequest.Abort();
-      releaseRequest.Dispose();
-      releaseRequest=null;
+  }
+
+  void ApplyUpdateState(UpdateState state,string version=null){
+    if(state==UpdateState.Available){
+      if(!Version.TryParse(version,out var latest)||latest.Build<0||latest.Revision>=0||
+         latest.ToString()!=version||!Version.TryParse(Application.version,out var local))
+        state=UpdateState.Failed;
+      else if(latest<=local)state=UpdateState.Current;
     }
-    releasePage=null;
-    releaseMessage=UpdateHint;
+    switch(state){
+      case UpdateState.Idle:releaseMessage=UpdateHint;break;
+      case UpdateState.Checking:releaseMessage="正在检查更新…";break;
+      case UpdateState.Available:releaseMessage="发现新版本  v"+version;break;
+      case UpdateState.Current:releaseMessage="当前已是最新版本";break;
+      case UpdateState.Installing:releaseMessage="请在更新窗口中确认，安装后将重新启动";break;
+      default:state=UpdateState.Failed;releaseMessage="更新未完成，请检查网络后重试";break;
+    }
+    updateState=state;
   }
 
   void CheckRelease(){
-    if(releaseRequest!=null)return;
-    releasePage=null;
-    releaseMessage="正在检查更新…";
-    releaseRequest=UnityWebRequest.Get(ReleaseRoot+"latest.json");
-    releaseRequest.SetRequestHeader("Accept","application/json");
-    releaseRequest.SetRequestHeader("Cache-Control","no-cache");
-    releaseRequest.timeout=10;
-    releaseRequest.redirectLimit=0;
-    releaseRequest.SendWebRequest();
-  }
-
-  void PollRelease(){
-    if(releaseRequest==null||!releaseRequest.isDone)return;
-    using(var request=releaseRequest){
-      releaseRequest=null;
-      long status=request.responseCode;
-      if(status==200&&request.result!=UnityWebRequest.Result.Success)status=0;
-      ReadRelease(status,status==200?request.downloadHandler.text:null);
+    if(UpdateBusy)return;
+    checkedOnLaunch=true;
+    if(Application.isEditor){ApplyUpdateState(UpdateState.Failed);return;}
+    try{
+      if(UpdateReady){
+        if(!settingsOpen||page!=Page.Briefing)return;
+        if(!check)Save();
+        ApplyUpdateState(UpdateState.Installing);
+        EagleUpdateInstall();
+      }else{
+        ApplyUpdateState(UpdateState.Checking);
+        EagleUpdateCheck();
+      }
+      nextReleasePoll=0;
+    }catch(Exception e) when(e is DllNotFoundException||e is EntryPointNotFoundException){
+      ApplyUpdateState(UpdateState.Failed);
     }
   }
 
-  void ReadRelease(long status,string body){
-    releasePage=null;
-    if(status==404){releaseMessage="未找到版本清单";return;}
-    if(status==403||status==429){releaseMessage="检查受限，请稍后再试";return;}
-    if(status!=200){releaseMessage="无法连接更新服务，请稍后重试";return;}
-    releaseMessage="无法识别版本信息";
-    ReleaseInfo release;
-    try{release=JsonUtility.FromJson<ReleaseInfo>(body);}
-    catch(ArgumentException){return;}
-    if(release==null||!Version.TryParse(release.version,out var latest)||
-       latest.Build<0||latest.Revision>=0||latest.ToString()!=release.version||
-       !Version.TryParse(Application.version,out var local))return;
-    if(latest<=local){releaseMessage="当前已是最新版本";return;}
-    releaseMessage="发现新版本  v"+latest;
-    if(release.hasReleasePage)releasePage=ReleaseRoot+"releases/"+latest+"/index.html";
-    else releaseMessage+="  ·  下载暂未开放";
+  void PollRelease(){
+    if(!checkedOnLaunch&&!check&&!Application.isEditor)CheckRelease();
+    if(!UpdateBusy||Time.unscaledTime<nextReleasePoll)return;
+    nextReleasePoll=Time.unscaledTime+.2f;
+    var state=(UpdateState)EagleUpdateState();
+    if(state!=updateState)
+      ApplyUpdateState(state,state==UpdateState.Available?Marshal.PtrToStringAnsi(EagleUpdateVersion()):null);
   }
 }

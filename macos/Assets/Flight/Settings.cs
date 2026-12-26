@@ -97,6 +97,7 @@ public sealed partial class Sortie {
     EdgeBox(rect.x,rect.y,rect.width,rect.height,hover?gold:Rgb(0x91acba,.6f));
     Sliders(1392,52);
     Text(1429,36,52,51,"设置",19,Rgb(0xffe2a0),true);
+    if(UpdateReady)Box(1480,34,11,11,gold);
     return Tap(rect);
   }
 
@@ -123,7 +124,7 @@ public sealed partial class Sortie {
   void SettingsGui(){
     var bounds=new Rect(420,73,760,754);
     var e=Event.current;
-    if(e.type==EventType.MouseDown&&!bounds.Contains(e.mousePosition)){
+    if(e.type==EventType.MouseDown&&!bounds.Contains(e.mousePosition)&&updateState!=UpdateState.Installing){
       CloseSettings();e.Use();return;
     }
     Box(0,0,1600,900,Rgb(0x020910,.66f));
@@ -148,13 +149,9 @@ public sealed partial class Sortie {
 
     Section(608,"关于游戏");
     Text(462,649,424,36,"鹰翼突袭   v"+Application.version,21,Color.white,true);
-    Text(462,687,448,28,releaseMessage,17,releasePage==null?cloud:gold);
-    bool busy=releaseRequest!=null;
-    if(Button(940,657,197,51,busy?"检查中…":releasePage!=null?"前往发布页":"检查更新",false,!busy,19)){
-      if(releasePage!=null)Application.OpenURL(releasePage);
-      else CheckRelease();
-    }
+    Text(462,687,460,28,releaseMessage,17,UpdateReady?gold:cloud);
+    if(Button(940,657,197,51,UpdateButton,UpdateReady,!UpdateBusy,19))CheckRelease();
     Text(462,744,420,52,"设置自动保存至当前飞行员档案",16,cloud);
-    if(Button(940,743,197,53,"完成",true))CloseSettings();
+    if(Button(940,743,197,53,"完成",true,updateState!=UpdateState.Installing))CloseSettings();
   }
 }

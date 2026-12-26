@@ -10,6 +10,7 @@
 |组件 |用途 |来源与许可信息
 |Unity、URP 和 Unity UI |Mac 编辑器、原生渲染和界面 |link:macos/Packages/manifest.json[包清单] 和 link:macos/Packages/packages-lock.json[实际解析版本]。各包的许可与声明随 Unity 及其包提供。
 |JavaScriptCore |在本地执行规则包 |macOS 系统框架，仓库不附带系统框架副本。
+|Sparkle 2.10.1 |Mac 应用内更新与本地发布签名 |https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1[上游版本]，使用本机仪表盘项目留存的通用框架和原版工具。框架保留符号链接并以 tar.gz 存档，构建时解包。MIT 及附带组件声明见 link:macos/Tools/update/Sparkle/LICENSE[完整许可]，随应用分发。签名工具仅供本地使用。
 |esbuild |规则打包 |https://github.com/evanw/esbuild/tree/v0.25.12[0.25.12]，MIT。
 |===
 

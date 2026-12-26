@@ -351,9 +351,9 @@ public sealed partial class Sortie : MonoBehaviour {
       if(Input.GetKeyDown(KeyCode.Escape))CloseProfiles();
       return;
     }
+    if(page==Page.Briefing)PollRelease();
     if(settingsOpen){
-      if(Input.GetKeyDown(KeyCode.Escape))CloseSettings();
-      else PollRelease();
+      if(Input.GetKeyDown(KeyCode.Escape)&&updateState!=UpdateState.Installing)CloseSettings();
       return;
     }
     if(automated){
