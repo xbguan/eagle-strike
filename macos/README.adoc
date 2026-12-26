@@ -25,8 +25,16 @@
 |王牌 |1.44 |1.53 |1.05 |强袭首领在两次预警之间重新瞄准，部分齐射有慢速后排弹
 |===
 
-* 第 12、15、17、18、20、21、22 关的强袭路线包含楼顶火箭兵。第 6、14 关仍需判断发射车的移动方向。第 17 关留意钟塔下的喷火窗口。
-* 强袭中，机枪楼、窗口喷火楼和楼顶火箭阵地受损至一半耐久时，屋顶破裂，武器永久停火。完整摧毁后才计入击毁数。炮手和武器属于同一个目标。
+=== 4.1.0 战役
+
+* 标准、精英和王牌的 22 关各按地形部署一至两组步兵，合计 43 个空炮位、86 名步兵。每组在 13 × 9 的局部通行格上寻路，建筑倒塌后原地块继续作为障碍。队员停步射击，先头步兵被击败时由队友接替。提前摧毁炮位后余下步兵继续机动。击败单兵得 50 分，不计入设施目标，入驻不算击杀。训练、支线和首领演练不加步兵。
+
+* 以标准档校准常规战役。精英加强斜射和提前量，王牌从第 10 关起采用最密集的副炮节奏。首领每关有一套副炮顺序，使用曳光点射、高射弹扇面、交叉炮击、分裂弧射或可拦截火箭。半血后加快轮射，慢弹从后方封住回转路线。前三关首领维持原有耐久。
+* 训练以外的主线首领高射弹造成 2 点伤害，第 4 关起首领重炮弹也造成 2 点，机枪曳光弹为 1 点。主线首领弹命中后的保护期约为标准 1.13 秒、精英 1.01 秒、王牌 0.71 秒。拆掉左右炮位会取消对应方向的火力，中央炮仍能开火。
+* 普通弹和僚机子弹命中盾标装甲会跳弹，单发造成 1/64 点伤害。穿甲炮、重型攻击机的重炮与炸弹可直接破甲。潜艇下潜后仍需投弹。
+* 第 1、4、7、9、13、14、16、19 关有侧射机枪、岸防炮和横向或斜向机动的装甲巡逻队。第 2、14 关有揭网射击的伏兵。第 9、15 关可以打掉探照灯。
+* 第 12、15、17、18、20、21、22 关的常规战役和强袭都有楼顶火箭兵。保留常规路线的移动发射车。第 17 关留意钟塔窗口。击破尚在装填的火箭阵地，或摧毁第 21、22 关的远程重炮，可使首领副炮射击间隔延长 16%，效果不叠加。
+* 常规战役的标准及以上难度和强袭中，机枪楼、窗口喷火楼和楼顶火箭阵地受损至一半耐久时，屋顶破裂，武器永久停火。完整摧毁后才计入击毁数。炮手和武器属于同一个目标。
 * 王牌首领每拍预警出现后瞄准点固定，下一拍再取当前位置。截击成功只打断第一次反击的首拍，摧毁侧炮则让对应火力永久退出。
 * 4.0.2 的独立应用使用本机普通话语音、角色呼号和中文字幕。关闭配乐保留战斗提示和播报。无线电音量为零时只显示电文。
 
@@ -65,26 +73,21 @@ bash Tools/audio/verify.sh
 
 本机镜像使用本地测试签名，面向其他机器发行还需使用发行证书签名并办理公证。下文命令使用安装后的游戏，执行前确认已安装本次构建的版本。
 
-== 手动检查更新
+== 应用内更新
 
-更新桶为 `eagle-strike-updates`。设置页点击「检查更新」后，应用读取 https://pub-1e1f545f77e94eeb85f73105f3c895ca.r2.dev/latest.json[latest.json]，按主版本、次版本、修订号依次比较数字。请求超时为 10 秒，关闭设置会取消请求。应用启动和战斗期间不会自动检查。
+4.1.0 起，出击页首次出现时检查一次，也可在设置里手动检查。游戏从 https://pub-1e1f545f77e94eeb85f73105f3c895ca.r2.dev/appcast.xml[签名清单] 获取版本，确认后由 Sparkle 下载、校验、安装和重新启动。旧客户端继续使用同一桶中的 latest.json 和版本网页。请保留这条迁移路径。
 
-仅发布版本清单时，从已验证的 App 读取版本号，保留 `hasReleasePage: false`。以下命令只在本地生成清单。
+构建时由 `Tools/update/install.sh` 嵌入通用框架与游戏专属公钥，运行时不依赖开发机路径。私钥只保存在发布机钥匙串的 `com.reefstrike.eagle.update` 账户中，切勿将私钥提交到仓库或上传至 R2。镜像使用本机临时签名。更新签名与 Apple 开发者签名、公证分别核验。
 
-[source,shell]
-----
-version=$(plutil -extract CFBundleShortVersionString raw "/Applications/Eagle Strike.app/Contents/Info.plist") &&
-printf '{\n  "version": "%s",\n  "hasReleasePage": false\n}\n' "$version" > Build/latest.json
-----
-
-* 使用 Cloudflare R2 本地 MCP 上传授权范围内的文件。清单类型为 `application/json`。上传后从公网读回，逐字节比对本地文件。
-* 公开安装包须单独确认。正式发布时先验证发行签名、公证、镜像校验和与独立启动，再上传版本化 DMG 和同域 `releases/<版本号>/index.html`，确认发布页和下载均可用，最后更新清单并将 `hasReleasePage` 设为 `true`。
-* 只有远端版本更高且发布页已开放，才可手动打开同域发布页。应用忽略清单中的外部链接，不执行自动安装。
-
-用隔离档案检查设置和真实公网响应。日志中的 `NATIVE_RELEASE` 应与实际发布状态一致，`NATIVE_SETTINGS_OK` 表示设置及模拟分支检查通过。
+. 使用隔离测试副本和独立标识符，在本机回环地址验证取消、断网、损坏包拒绝、正常安装重启与飞行员存档。避免替换实际应用。
+. 从校验过的镜像生成签名清单。确认显示版本和构建版本与版本参数一致，保持签名后的 XML 原样。
+. 经授权发布时，使用 Cloudflare R2 本地 MCP 上传版本化镜像及网页，核对公网 SHA-256 和签名后，再发布 appcast.xml 和兼容旧客户端的 latest.json。逐项读回验证。设置中的检查应返回当前版本。
 
 [source,shell]
 ----
+version=4.1.0
+base=https://pub-1e1f545f77e94eeb85f73105f3c895ca.r2.dev
+bash Tools/update/feed.sh "Build/Eagle Strike.dmg" "$version" "$base/releases/$version/Eagle-Strike-$version.dmg" Build/appcast.xml
 trial=$(mktemp -d)
 REEF_CHECK_DIR="$trial" REEF_REALTIME=settings REEF_CHECK_RELEASE=1 "/Applications/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
 grep -E 'NATIVE_(RELEASE|SETTINGS_OK)' "$trial/native.log"
@@ -174,6 +177,20 @@ grep -E 'EAGLE_READY|NATIVE_(UI|WORLD|MESH|SUPPORT)_OK|NATIVE_(RELIEF|FIELD|PROF
 ----
 node Tools/fleet/verify.mjs
 python3 Tools/world/footprints.py --verify
+----
+
+== 4.1.0 难度复测
+
+* 使用隔离的 F-01 和一级双僚机，每关分别按 100、150、200、250、300 毫秒的决策间隔执行同一个自动驾驶策略。每档 110 局，记录沿途阵亡、首领阶段阵亡和通关。每局独立开始，不调用救援。输入间隔模拟操作频率，不能等同于真人重试次数。
+* 初始 160 零件，按主炮、装甲、引擎、炸弹的顺序逐级购买。默认每关沿用 6,000 分加通关奖励的保守预算。带 `--earned` 时按同版标准回放的实际得分计算下一关预算。升级价格、存档格式、解锁和救援规则不变。新增单位会影响得分和结算零件数。
+* 4.0.2 的回放与新装甲碰撞、巡逻队和首领攻击不再匹配。首次旧输入核对在训练第 15 关出现击毁数差异。加入步兵后，标准首关旧输入从 91 次击毁、20,150 分变为 95 次击毁、21,050 分。第 15 关列车测试的旧路线在列车入场前阵亡，已调整进场位置并增加全程横穿断言。4.1.0 按正常操作入口重录 66 组，逐项验证结束时刻、胜负、得分、击毁数与星级。强袭另验证 44 组。
+
+[source,shell]
+----
+node Tools/verification/career.mjs
+node Tools/verification/career.mjs --earned
+node Tools/verification/career.mjs --earned 1 10 15 17 21 22
+node Tools/verification/stream.mjs
 ----
 
 == 机动目标、武器与逐帧对照
