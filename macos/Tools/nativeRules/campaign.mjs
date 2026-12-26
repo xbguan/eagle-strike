@@ -1,4 +1,5 @@
 import { encounters } from './tactics.mjs'
+import { assaultOrders } from './assault.mjs'
 import { targets as valleyTargets } from './valley-targets.mjs'
 
 export const chapters = ['穿越山谷','追击与护航','近海风暴','冰原与高山','城市救援','最后的航线']
@@ -89,7 +90,7 @@ export const missions = operations.map(([title,theme,duration,bossType,boss,obje
   return {
     id, assignment:assignment({id,duration,chapter}), cargo:cargo[index], code:String(id).padStart(2,'0'), title, chapter, theme, duration, naval, bossType, boss,
     objective, quota, action, bossHint:bossHints[index], order:attack+boss, sectors:route.split(' '),
-    targets, breachQuota, jamInterval, encounters:encounters[index]
+    targets, breachQuota, jamInterval, encounters:encounters[index], ...assaultOrders(id)
   }
 })
 
@@ -140,7 +141,7 @@ export function sideMission(m,mode='standard') {
   // Leave six seconds for a switch or fork, then the full three-second boss alert.
   const encounters=[[7,opening],mode==='training' ? [14,chain[0]] : [14,...chain],
     [duration-10,closing]]
-  if(mode==='veteran') encounters.unshift([4,'sweep'])
+  if(mode==='veteran' || mode==='ace') encounters.unshift([4,'sweep'])
   const order=assignment({...m,duration})
   if(order.kind==='score') {
     // Boss points are fixed even on the shorter route.
@@ -161,7 +162,7 @@ export function pilotOrder(m,mode,game) {
   if (mode==='training' || m.id<=4) {
     return {label:'装甲 ≥ 3',met:game?.player.hp>=3}
   }
-  const elite=mode==='veteran'
+  const elite=mode==='veteran' || mode==='ace'
   const disarm=m.objective==='intercept' || m.objective==='escort'
   const quota=disarm ? (elite || m.id>=14 ? 2 : 1) :
     Math.max(1, (m.id>=17 && m.objective==='strike' ? 2 : m.id>=11 ? 3 : 4)-(elite ? 1 : 0))

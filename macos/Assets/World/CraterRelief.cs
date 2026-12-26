@@ -18,6 +18,8 @@ public sealed partial class FlightWorld
     public int[] starts;
     public ushort[] cells;
     public int step,width,height;
+    public int firstIndex=int.MaxValue,endIndex;
+    public bool dirty;
     public float origin;
     public Vector3 lastImpact;
     public readonly List<Vector3> positions=new List<Vector3>(6144);
@@ -34,6 +36,7 @@ public sealed partial class FlightWorld
     var mesh=new Mesh{name="Excavated ground", indexFormat=IndexFormat.UInt32};
     mesh.MarkDynamic();
     var patch=Make(mesh.name,mesh);
+    patch.renderer.sharedMaterial=fields;
     patch.root.SetParent(s.root,false);
     patch.renderer.enabled=false;
     int step=Mathf.RoundToInt(s.vertices[ids[1]].x-s.vertices[ids[0]].x);
@@ -63,12 +66,36 @@ public sealed partial class FlightWorld
     System.Array.Clear(r.starts,0,r.starts.Length);
     s.mesh.SetIndexBufferData(r.indices,0,0,r.starts.Length*6,MeshUpdateFlags.DontValidateIndices);
     r.mesh.Clear();
+    r.dirty=false;
+    r.firstIndex=int.MaxValue;
+    r.endIndex=0;
     r.lastImpact=Vector3.zero;
     r.renderer.enabled=false;
     r.positions.Clear();
     r.colors.Clear();
     r.normals.Clear();
     r.faces.Clear();
+  }
+
+  // Several impacts can land on the same patch in one simulation step.
+  // Keep the CPU surface current for ruins and trees, but send the final
+  // mesh and the corresponding holes together at the next draw.
+  static void UploadRelief(Section s)
+  {
+    var r=s.relief;
+    if(r==null || !r.dirty)return;
+    r.mesh.SetVertices(r.positions);
+    r.mesh.SetNormals(r.normals);
+    r.mesh.SetColors(r.colors);
+    if(r.endIndex>r.firstIndex){
+      s.mesh.SetIndexBufferData(r.indices,r.firstIndex,r.firstIndex,r.endIndex-r.firstIndex,
+        MeshUpdateFlags.DontValidateIndices);
+      r.mesh.SetTriangles(r.faces,0,false);
+      r.firstIndex=int.MaxValue;
+      r.endIndex=0;
+    }
+    r.mesh.bounds=s.routeBounds;
+    r.dirty=false;
   }
 
   static float TriangleHeight(float a,float b,float c,float d,float u,float v)
@@ -160,7 +187,6 @@ public sealed partial class FlightWorld
       if(r.lastImpact==impact)continue;
       r.lastImpact=impact;
       int before=CraterVertices;
-      int firstIndex=r.positions.Count;
       bool touched=false;
       int lo=r.indices.Length,hi=0;
       var ids=r.baseIndices;
@@ -189,7 +215,7 @@ public sealed partial class FlightWorld
         if(first<0){
           first=SplitCell(s,cell,divisions);
           lo=Mathf.Min(lo,k);
-          hi=k+6;
+          hi=Mathf.Max(hi,k+6);
         }
         for(int row=0;row<=divisions;row++){
           float v=(float)row/divisions;
@@ -231,12 +257,9 @@ public sealed partial class FlightWorld
         }
       }
       if(!touched || (hi<=lo && CraterVertices==before))continue;
-      if(hi>lo)s.mesh.SetIndexBufferData(r.indices,lo,lo,hi-lo,MeshUpdateFlags.DontValidateIndices);
-      r.mesh.SetVertices(r.positions);
-      r.mesh.SetNormals(r.normals);
-      r.mesh.SetColors(r.colors);
-      if(firstIndex!=r.positions.Count)r.mesh.SetTriangles(r.faces,0);
-      r.renderer.enabled=true;
+      r.dirty=true;
+      r.firstIndex=Mathf.Min(r.firstIndex,lo);
+      r.endIndex=Mathf.Max(r.endIndex,hi);
       reshape=true;
     }
     if(reshape)SeatRuins(e.x,distance+400-e.y,reach,distance);

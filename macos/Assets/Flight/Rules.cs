@@ -8,11 +8,13 @@ using Ptr = System.IntPtr;
   public int id,duration,stars,chapter,seconds,score,sideDuration;
   public string title,theme,route,order,boss,goal,side,access,track,intel,bonus,sideOrder,sideTitle,branchHint;
   public string intro,sideRoute,bossModel;
+  public string operation,gambit,tactic;
+  public int medals,chain,valor;
   public float[] marks,sideMarks;
   public bool naval,cleared,armed;
 }
 [Serializable] public class Equipment {
-  public string name,code,role;
+  public string name,code,role,specialty,support;
   public int gun,armor,speed,bombs,livery;
 }
 [Serializable] public class Part {
@@ -43,8 +45,8 @@ using Ptr = System.IntPtr;
 [Serializable] public struct Actor {
   public FlameJet jet;
   public int id,phase,hp,maxHp;
-  public bool broken,arming,missiles,cargo;
-  public float charge,span,aimX,aimY,aimAngle,driveSpeed,sortieAge;
+  public bool broken,arming,missiles,cargo,suppressed,roofBroken,chapel;
+  public float plunge,charge,span,aimX,aimY,aimAngle,driveSpeed,sortieAge;
   public int port,starboard,capacity,pulseSide;
   public string kind,model;
   public float x,y,altitude,angle,bank,flash,deploy,dive,fall,drift,spin;
@@ -56,10 +58,10 @@ using Ptr = System.IntPtr;
   public bool enemy;
 }
 [Serializable] public struct Cue {
-  public int points;
-  public string type,kind,weapon,pattern,bossType;
+  public int points,source;
+  public string type,kind,weapon,pattern,bossType,car,wreck;
   public float x,y,size,heading,scale;
-  public bool ground;
+  public bool ground,falling;
 }
 [Serializable] public struct WarningMark {
   public string kind;
@@ -78,6 +80,9 @@ using Ptr = System.IntPtr;
   public float time,distance,progress,advance;
   public string status,phase,message,power,goal,task;
   public int score,kills,stars,reward,stage,sector;
+  public int chain,bestChain,graze,precision,valor,newMedals;
+  public string battleReport,orderResult,sabotage;
+  public bool assault,diverted;
   public bool boss,practice,rescue,goalMet,incoming;
   public Actor[] units;
   public int shotCount;
@@ -152,7 +157,7 @@ public sealed class Rules : IDisposable {
     context=JSGlobalContextCreate(Nil);
     try {
       Eval(Resources.Load<TextAsset>("FlightRules").text);
-      foreach(var name in new[]{"load","change","start","tick","recover","save"}) {
+      foreach(var name in new[]{"load","change","start","tick","recover","save","pauseReport"}) {
         var fn=Eval("FlightRules."+name);
         JSValueProtect(context,fn);
         functions.Add(name,fn);
@@ -174,6 +179,7 @@ public sealed class Rules : IDisposable {
   }
   void Arg(int i,double value) { args[i]=JSValueMakeNumber(context,value); }
   public string Save() => Call("save",0);
+  public void ReadPauseReport() => Frame.debrief=JsonUtility.FromJson<DebriefData>(Call("pauseReport",0));
   public void Change(int action=0,int n=0) {
     Arg(0,action);Arg(1,n);
     Menu=JsonUtility.FromJson<Roster>(Call("change",2));

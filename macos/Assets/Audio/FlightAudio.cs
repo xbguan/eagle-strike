@@ -30,6 +30,10 @@ public sealed class FlightAudio : MonoBehaviour
     }
 
     public void Select(int id,bool musicOnly=false) => mix?.Select(id,musicOnly);
+    public void Opening() => mix?.Opening();
+    public void Menu(int location) => mix?.Menu(location);
+    public void Radio(bool active) => mix?.Radio(active);
+    public void Dispatch(int sender,float level) => mix?.Dispatch(sender,level);
     public void Draw(float time, bool boss, float bank) => mix?.Draw(time, boss, bank);
 #if UNITY_5_3_OR_NEWER
     // The standalone DSP tests have no dependency on the flight or UI assemblies.

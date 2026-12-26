@@ -24,6 +24,7 @@ Shader "FlightWorld/Landscape"
       float4 _ScrollClock;
       float4 _Climate;
       float4 _Meadow;
+      float4 _BlastLight;
       float _Mission;
     CBUFFER_END
     struct InputVertex {
@@ -38,16 +39,45 @@ Shader "FlightWorld/Landscape"
       float3 normal : TEXCOORD2;
       half3 tint : TEXCOORD3;
       float3 atlas : TEXCOORD4;
+      half bounce : TEXCOORD5;
+      #if defined(_MAIN_LIGHT_SHADOWS)
+        float3 shadowPos : TEXCOORD6;
+      #endif
     };
+    // Only the live crown tiles sway. Both passes share the same bend,
+    // in route space so scrolling alone cannot accelerate the wind.
+    float3 bendCrown(float3 p, uint tag)
+    {
+      #if !defined(_FLIGHT_SOIL) && !defined(_FLIGHT_SEA)
+        if(tag>=16 && tag<80) {
+          float t=_ScrollClock.y;
+          float breeze=sin(.011*p.x+.008*p.z+t*1.65)+.37*sin(.028*p.z-t*2.61);
+          p.x+=breeze*((tag&2)!=0?.68:.13);
+        }
+      #endif
+      return p;
+    }
+    half pulse(float3 world)
+    {
+      float2 offset=float2(world.x,world.z*.8660254+world.y*.5)-_BlastLight.xy;
+      half falloff=saturate(1-dot(offset,offset)*_BlastLight.z);
+      return _BlastLight.w*falloff*falloff;
+    }
     SurfaceDataFlight vert(InputVertex v)
     {
       SurfaceDataFlight o;
-      o.local=v.pos.xyz;
-      o.world=TransformObjectToWorld(v.pos.xyz);
+      uint tag=(uint)(v.color.a*255+.5);
+      o.local=bendCrown(v.pos.xyz,tag);
+      o.world=TransformObjectToWorld(o.local);
       o.pos=TransformWorldToHClip(o.world);
+      // The single directional shadow matrix is affine. Cascades still
+      // select their matrix per fragment, including across a split.
+      #if defined(_MAIN_LIGHT_SHADOWS)
+        o.shadowPos=TransformWorldToShadowCoord(o.world+float3(0,.21,0)).xyz;
+      #endif
       o.normal=TransformObjectToWorldNormal(v.normal);
       o.tint=2*v.color.rgb*v.color.rgb;
-      uint tag=(uint)(v.color.a*255+.5);
+      o.bounce=pulse(o.world);
       // The exporter reserves 16..79 for crowns. Ground stores occlusion
       // above this range, leaving 255 for the water plane.
       // 254 marks the subdivided earth. RGB carries basin, lifted lip
@@ -91,7 +121,14 @@ Shader "FlightWorld/Landscape"
       half3 meadow=lerp(half3(.52,.94,.89),half3(.89,1.06,.67),dry);
       half3 base=grass*meadow*fieldTint*_Meadow.rgb;
       half3 farm=soil*half3(1.25,1.04,.7)*fieldTint;
-      base=lerp(base,farm,smoothstep(.04,.4,plan.r-plan.b)*.45);
+      half cultivated=smoothstep(.04,.4,plan.r-plan.b);
+      base=lerp(base,farm,cultivated*.45);
+      UNITY_BRANCH if(_Mission==3 || _Mission==20) {
+        // Narrow sweeps of backlight rolling across mature grain.
+        float swell=dot(field,float2(.037,.021))+_ScrollClock.y*1.56+soil.g*2.;
+        half wave=saturate(.69*sin(swell)+.42*sin(1.84*swell+.36));
+        base+=base*half3(.23,.17,.054)*wave*wave*cultivated;
+      }
       base=lerp(base,plan.rgb*(.26+soil*.98+.89*grass.g),pave);
       half wet=1-smoothstep(1,10,p.y+soil.g*6);
       base=lerp(base,soil*lerp(half3(1.1,1.05,.87),half3(.49,.61,.66),wet),sand);
@@ -111,7 +148,10 @@ Shader "FlightWorld/Landscape"
       float t=_ScrollClock.y;
       float2 p=local+float2(0,_ScrollClock.x);
       float north=p.y*.8660254;
-      float coast=_Mission==1 ? saturate((north-2952)/2048.) : frac((north+640)/10240.);
+      // Repeat sampling keeps the UV derivative smooth at each naval lap.
+      // The river is a cropped shelf and must be addressed once per lap.
+      float route=(north+640)/10240.;
+      float coast=_Mission==1 ? saturate((frac(route)*10240.-3592)/2048.) : route;
       float2 uv=float2(.5+p.x/2048.,coast);
       half d=sqrt(SAMPLE_TEXTURE2D(_Shelf,sampler_Shelf,uv).r)*127.5;
       half3 a=sqrt(SAMPLE_TEXTURE2D(_Waves,sampler_Waves,p*float2(.00127,.0024)+float2(.005,.016)*t).rgb);
@@ -139,15 +179,23 @@ Shader "FlightWorld/Landscape"
     half4 frag(SurfaceDataFlight i) : SV_Target
     {
       half3 n=normalize(i.normal);
-      Light sun=GetMainLight(TransformWorldToShadowCoord(i.world+float3(0,.21,0)));
+      #if defined(_MAIN_LIGHT_SHADOWS)
+        Light sun=GetMainLight(float4(i.shadowPos,0));
+      #else
+        Light sun=GetMainLight(TransformWorldToShadowCoord(i.world+float3(0,.21,0)));
+      #endif
       half shadow=sun.shadowAttenuation;
       half3 base;
-      UNITY_BRANCH if(i.atlas.z>2.5) {
+      #if defined(_FLIGHT_SEA)
         base=water(i.local.xz)*(.37+.63*shadow);
-      } else {
+        // The sea is a single quad; evaluate its reflection per pixel.
+        base+=half3(.59,.23,.048)*pulse(i.world)*(.4+base.g*4);
+      #else
+        #if !defined(_FLIGHT_SOIL)
         UNITY_BRANCH if(i.atlas.z>1.5) {
-          half2 mask=sqrt(SAMPLE_TEXTURE2D(_Leaves,sampler_Leaves,i.atlas.xy).rg);
-          clip(mask.r-.44);
+          half2 mask=SAMPLE_TEXTURE2D(_Leaves,sampler_Leaves,i.atlas.xy).rg;
+          clip(mask.r-.1936);
+          mask.g=sqrt(mask.g);
           half3 leaves=SAMPLE_TEXTURE2D(_Cover,sampler_Cover,i.atlas.xy*.481+.009).rgb;
           half light=dot(leaves,half3(.28,.63,.09));
           // Scorched crowns retain their atlas corners but shed their snow.
@@ -159,7 +207,7 @@ Shader "FlightWorld/Landscape"
           half2 crown=frac(i.atlas.xy*4)-.5;
           base*=(.46+.83*smoothstep(.05,.78,mask.g+light))*
                 (1.09+.39*crown.y-.26*crown.x-.83*dot(crown,crown));
-        } else if(i.atlas.z>.5) {
+        } else {
           half3 dust=tileColor((i.local.xz+i.local.y*float2(.37,.7))/127.,float2(.5,0));
           base=i.tint*(.58+.8*dust);
           // Double-sided facades may have either winding in the route data.
@@ -169,8 +217,16 @@ Shader "FlightWorld/Landscape"
           half frost=_Climate.x*smoothstep(.76,.95,n.y)*(1.-charred);
           base+=half3(.08,.11,.14)*frost;
           base*=lerp(1.,.68+.86*dust.g,charred);
-        } else {
+        }
+        #else
           base=ground(i.local,n,i.tint);
+          // Natural detail is not periodic. Blend only at the last edge of a
+          // lap, using exactly the local coordinates of the incoming section.
+          float north=i.local.z*.8660254;
+          UNITY_BRANCH if(north>9504.) {
+            float3 next=i.local-float3(0,0,10240./.8660254);
+            base=lerp(base,ground(next,n,i.tint),smoothstep(9504.,9600.,north));
+          }
           UNITY_BRANCH if(i.atlas.z<0.) {
             half soot=saturate(i.atlas.x);
             half lip=saturate(i.atlas.y);
@@ -182,12 +238,12 @@ Shader "FlightWorld/Landscape"
             half cover=saturate(-i.atlas.z*1.55-.23+gravel.g*.66);
             base=lerp(base,soil,cover);
           }
-        }
+        #endif
         half facing=saturate(dot(n,sun.direction));
         half3 ambient=lerp(half3(.25,.26,.29),half3(.34,.41,.53),saturate(n.y));
         half3 warm=lerp(half3(1.26,1.17,.98),half3(1.47,.92,.60),_Climate.z);
         base*=ambient+warm*facing*shadow;
-      }
+      #endif
       half cloud=SAMPLE_TEXTURE2D(_Waves,sampler_Waves,
                            (i.world.xz+float2(10*_ScrollClock.y,_ScrollClock.x+7*_ScrollClock.y))*.00051).b;
       base*=1.06-.43*smoothstep(.17,.71,cloud);
@@ -198,6 +254,9 @@ Shader "FlightWorld/Landscape"
       base=lerp(base,luma.xxx,.34*dry*land);
       base*=1.-land*dry*(.11+.32*saturate(luma));
       base=lerp(base,half3(.38,.44,.50),saturate(.027+.026*dry*land-i.local.y*.00025));
+      #if !defined(_FLIGHT_SEA)
+        base+=half3(1,.41,.09)*i.bounce*(base*1.25+.095);
+      #endif
       return half4(base,1);
     }
     struct ShadowDataFlight {
@@ -207,8 +266,8 @@ Shader "FlightWorld/Landscape"
     ShadowDataFlight shadowVert(InputVertex v)
     {
       ShadowDataFlight o;
-      o.pos=TransformObjectToHClip(v.pos.xyz);
       uint tag=(uint)(v.color.a*255+.5);
+      o.pos=TransformObjectToHClip(bendCrown(v.pos.xyz,tag));
       uint tile=((tag>>2)+12)&15;
       float2 corner=float2(tag&1,(tag>>1)&1);
       o.crown=float3((float2(tile&3,tile>>2)+lerp(.015,.985,corner))*.25,
@@ -217,7 +276,9 @@ Shader "FlightWorld/Landscape"
     }
     half4 shadowFrag(ShadowDataFlight i) : SV_Target
     {
+      #if !defined(_FLIGHT_SOIL)
       UNITY_BRANCH if(i.crown.z>.5) clip(SAMPLE_TEXTURE2D(_Leaves,sampler_Leaves,i.crown.xy).r-.2);
+      #endif
       return 0;
     }
     ENDHLSL
@@ -229,6 +290,7 @@ Shader "FlightWorld/Landscape"
       #pragma target 3.5
       #pragma vertex vert
       #pragma fragment frag
+      #pragma multi_compile_local _ _FLIGHT_SOIL _FLIGHT_SEA
       #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
       #pragma multi_compile_fragment _ _SHADOWS_SOFT
       ENDHLSL
@@ -244,6 +306,7 @@ Shader "FlightWorld/Landscape"
       #pragma target 3.5
       #pragma vertex shadowVert
       #pragma fragment shadowFrag
+      #pragma multi_compile_local _ _FLIGHT_SOIL
       ENDHLSL
     }
   }

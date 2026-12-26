@@ -13,7 +13,7 @@ public sealed partial class Sortie {
     ThemeTexture("Emblem");
     openingTime=0;
     sound.Levels(0,0);
-    sound.Select(selectedId);
+    sound.Opening();
     Preview();
   }
 
@@ -23,14 +23,14 @@ public sealed partial class Sortie {
     if(skip||openingTime>=OpeningDuration){openingSkipped=skip;EndOpening();return;}
     if(previous<.54f&&openingTime>=.54f)sound.Play("runway",1,-240);
     float gain=OpeningEase(0,.42f)*(1-OpeningEase(2.25f,OpeningDuration));
-    sound.Levels(.08f*musicLevel*gain,.2f*effectsLevel*gain);
+    sound.Levels(.2f*musicLevel*OpeningEase(0,1.13f),.2f*effectsLevel*gain);
     sound.Draw(openingTime,false,.5f*(1-OpeningEase(.65f,2.44f)));
     Preview();
   }
 
   void EndOpening(){
     openingTime=-1;
-    sound.Pause(true);
+    sound.Menu(0);
     ApplyLevels();
     Preview();
   }

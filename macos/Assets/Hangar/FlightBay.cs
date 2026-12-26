@@ -34,6 +34,24 @@ public sealed class FlightBay : MonoBehaviour
   readonly Mesh[] gear=new Mesh[6];
   Transform carriage;
   MeshFilter wheels;
+  MeshFilter load, lift;
+  int airframe, serviced=-1, mounted, cannon;
+  string equipment;
+  float serviceStart;
+
+  MeshFilter Fixture(string label)
+  {
+    var obj=new GameObject(label);
+    obj.transform.SetParent(carriage,false);
+    var r=obj.AddComponent<MeshRenderer>();
+    r.sharedMaterial=material;
+    r.shadowCastingMode=ShadowCastingMode.Off;
+    r.lightProbeUsage=LightProbeUsage.Off;
+    r.reflectionProbeUsage=ReflectionProbeUsage.Off;
+    r.motionVectorGenerationMode=MotionVectorGenerationMode.ForceNoMotion;
+    return obj.AddComponent<MeshFilter>();
+  }
+
   public void Park(int id,float yaw)
   {
     if(!carriage){
@@ -50,11 +68,47 @@ public sealed class FlightBay : MonoBehaviour
     }
     if(wheels.sharedMesh!=gear[id])wheels.sharedMesh=gear[id];
     carriage.localRotation=Quaternion.Euler(0,yaw,0);
+    airframe=id;
+  }
+
+  void OnEnable() { serviceStart=Time.unscaledTime; }
+
+  // Both jacks and stores rotate with the turntable. Build only on a refit.
+  public void Service(int bombs,int gun,string support)
+  {
+    if(!carriage)return;
+    if(!load){
+      load=Fixture("Wing stations");
+      load.transform.localRotation=Quaternion.Euler(-10.31f,0,0);
+      lift=Fixture("Retractable ordnance lift");
+    }
+    if(serviced!=airframe || mounted!=bombs || cannon!=gun || equipment!=support){
+      serviced=airframe;
+      mounted=bombs;
+      cannon=gun;
+      equipment=support;
+      if(load.sharedMesh)Destroy(load.sharedMesh);
+      if(lift.sharedMesh)Destroy(lift.sharedMesh);
+      var stores=new Builder();
+      var jack=new Builder();
+      stores.Stations(jack,airframe,bombs,gun,support);
+      load.sharedMesh=stores.Bake();
+      lift.sharedMesh=jack.Bake();
+      serviceStart=Time.unscaledTime;
+    }
+    float elapsed=Time.unscaledTime-serviceStart;
+    float drop=4.1f*Mathf.SmoothStep(1,0,elapsed/1.05f);
+    load.transform.localPosition=Vector3.up*(16-drop);
+    bool active=elapsed<2.3f;
+    if(lift.gameObject.activeSelf!=active)lift.gameObject.SetActive(active);
+    if(active)lift.transform.localPosition=Vector3.down*(drop+16*Mathf.SmoothStep(0,1,(elapsed-1.25f)/1.05f));
   }
 
   void OnDestroy()
   {
     foreach(var part in gear)if(part)Destroy(part);
+    if(load && load.sharedMesh)Destroy(load.sharedMesh);
+    if(lift && lift.sharedMesh)Destroy(lift.sharedMesh);
     if (mesh) Destroy(mesh);
     if (material) Destroy(material);
   }
@@ -132,6 +186,88 @@ public sealed class FlightBay : MonoBehaviour
         var b=Rad((i+1)*Mathf.PI/12)*radius;
         Face(p+a,p+b,p+b+up,p+a+up,color,steel);
         if (top) Face(p+up,p+a+up,p+b+up,p+up,color,steel);
+      }
+    }
+
+    void Tube(Vector3 from,Vector3 to,float r,float end,int tint,float gloss=.25f,int segments=10)
+    {
+      Vector3 axis=(to-from).normalized;
+      Vector3 u=Vector3.Cross(axis,Mathf.Abs(axis.y)>.95f?Vector3.right:Vector3.up).normalized;
+      Vector3 v=Vector3.Cross(axis,u);
+      Vector3 a=u;
+      for(int i=1;i<=segments;i++){
+        float angle=i*(2*Mathf.PI/segments);
+        var b=Mathf.Cos(angle)*u+Mathf.Sin(angle)*v;
+        Face(from+r*a,from+r*b,to+end*b,to+end*a,tint,gloss);
+        Face(from,from+r*b,from+r*a,from,tint,gloss);
+        Face(to,to+end*a,to+end*b,to,tint,gloss);
+        a=b;
+      }
+    }
+
+    void Ordnance(Builder jack,float x,float y,float z)
+    {
+      const int olive=0x64653c;
+      Vector3 p=V(x,y,z);
+      void Shell(float a,float b,float r,float end,int tint){
+        Tube(p+Vector3.forward*a,p+Vector3.forward*b,r,end,tint,.43f,14);
+      }
+      Shell(-4.1f,-2.1f,.56f,1.4f,olive);
+      Shell(-2.1f,2.4f,1.4f,1.4f,olive);
+      Shell(2.4f,2.82f,1.4f,1.32f,gold);
+      Shell(2.82f,3.87f,1.32f,.84f,olive);
+      Shell(3.87f,4.35f,.84f,.32f,olive);
+      Shell(4.35f,4.68f,.28f,.2f,brass);
+      Shell(-5.9f,-4.1f,.39f,.56f,iron);
+      Box(x,y,z-4.6f,3.25f,.16f,2.65f,olive);
+      Box(x,y,z-4.6f,.16f,3.25f,2.65f,olive);
+      float h=x==0?5.4f:5.1f;
+      Box(x,y+h*.5f,z,1.16f,h,4.3f,iron,steel);
+      for(int s=-1;s<=1;s+=2)Box(x,y+1.25f,z+1.38f*s,2.12f,.78f,.42f,edge,steel);
+      // Project the saddle onto the tilted bomb axis at the jack crossbar.
+      float saddle=16+y/.98385f+2.5f*.182f-1.48f;
+      jack.Box(x,(saddle+5.6f)*.5f,2.5f,1.5f,saddle-5.6f,2.1f,edge,steel);
+      jack.Box(x,saddle-.16f,2.5f,3.1f,.32f,2.6f,black);
+    }
+
+    public void Stations(Builder jack,int id,int bombs,int gun,string support)
+    {
+      // Keep the inner pair outside the nacelles, the outer pair inboard of
+      // the wingtips and alternate odd loads onto the fuselage hardpoint.
+      float inner=id>=3?26.3f:id==1?18:22;
+      float spacing=id==1?5.4f:5.65f;
+      float outer=inner+spacing*(bombs/2-1);
+      jack.Box(0,5.18f,2.5f,outer*2+3,.9f,2.9f,gold,steel);
+      if(bombs%2==1)Ordnance(jack,0,-8.48f,1.7f);
+      for(int s=-1;s<=1;s+=2){
+        jack.Drum(s*18,-11,2.5f,1.14f,16,edge);
+        jack.Drum(s*18,-11,2.5f,1.65f,13.6f,iron);
+        for(int i=0;i<bombs/2;i++){
+          float x=inner+i*spacing;
+          float rise=id==2?(x-22)*.27f:id==1?(x-18)*.13f:(x-inner)*.1f;
+          Ordnance(jack,s*x,-4.7f+rise,4.3f);
+        }
+        float pod=s*(id==1?31:id==2?42.3f:41.5f);
+        float h=id==2?3:id==1?-.35f:-.43f;
+        Box(pod,h+.86f,3,1.27f,2.22f,4.3f,iron,steel);
+        Tube(V(pod,h,1),V(pod,h,7.6f),.95f,.73f,iron,steel);
+        Tube(V(pod,h,7.6f),V(pod,h,9+gun*.21f),.42f,.42f,black,steel);
+        for(int j=0;j<gun-8;j++)
+          Tube(V(pod,h,7.8f+j*.34f),V(pod,h,7.95f+j*.34f),.52f,.52f,edge,steel);
+        if(support=="flame" || support=="laser"){
+          int tint=support=="flame"?brass:edge;
+          Tube(V(pod,h-1.33f,.9f),V(pod,h-1.33f,7),.81f,.93f,tint,steel);
+          Tube(V(pod,h-1.33f,7),V(pod,h-1.33f,8),.98f,.41f,iron,steel);
+          Tube(V(pod,h-1.33f,8),V(pod,h-1.33f,8.15f),.41f,.39f,support=="flame"?gold:0x75cced,1.18f);
+        }
+      }
+      if(support=="tail" || id==4){
+        Drum(0,2.4f,-15,2.23f,3.95f,iron);
+        for(int s=-1;s<=1;s+=2)Tube(V(s*.76f,5,-15),V(s*.76f,6.93f,-22),.45f,.31f,black,steel);
+      }
+      if(support=="wing" || id==5){
+        Tube(V(0,3,-12),V(0,11,-13),.44f,.17f,iron,steel);
+        Bar(V(0,11,-13),V(0,10,-30),.095f,black);
       }
     }
 
@@ -268,6 +404,39 @@ public sealed class FlightBay : MonoBehaviour
       Box(x,9.8f,z,3,2.4f,3.1f,0x304757);
     }
 
+    // Crew are 14 units tall against a 94-unit wingspan, facing the bench.
+    // Taper the joints, bend the knees and bring both gloves onto the tools.
+    void Mechanic(float x,float z,int uniform,float lean)
+    {
+      const int boots=0x292422, leather=0x614834, cloth=0x857354;
+      var belt=V(x,7.35f,z);
+      var shoulders=V(x,11.38f-lean*.44f,z-lean);
+      for(int s=-1;s<=1;s+=2){
+        var ankle=V(x+1.04f*s,.88f,z+.73f*s);
+        var knee=V(x+.94f*s,3.92f,z+.35f*s-.65f);
+        Tube(ankle,knee,.69f,.82f,uniform);
+        Tube(knee,belt+s*.62f*Vector3.right,.8f,.99f,uniform);
+        Tube(ankle-.76f*Vector3.up,ankle+.75f*Vector3.up,.8f,.68f,boots);
+        Tube(ankle-.32f*Vector3.up,ankle-V(0,.32f,1.53f),.68f,.55f,boots);
+        var elbow=V(x+2.24f*s,9.28f+s*.39f,z-lean-.63f);
+        var hand=V(x+1.13f*s,9.03f,z-3.9f-s*.36f);
+        Tube(shoulders+Vector3.right*(1.34f*s),elbow,.82f,.58f,uniform);
+        Tube(elbow,hand,.59f,.39f,uniform);
+        Tube(hand,hand-Vector3.forward*.81f,.49f,.39f,leather);
+      }
+      Tube(belt-Vector3.up*.46f,shoulders,1.38f,1.75f,uniform);
+      Tube(belt,belt+Vector3.up*.49f,1.51f,1.58f,leather);
+      Tube(shoulders,shoulders+V(0,.56f,-.25f),1.7f,.91f,uniform);
+      var neck=shoulders+V(0,.46f,-.24f);
+      Tube(neck,neck+V(0,1.49f,-.52f),.73f,.88f,cloth);
+      var band=neck+V(0,1.29f,-.5f);
+      Tube(band,band+Vector3.up*.58f,1.11f,.86f,uniform);
+      Tube(band+Vector3.up*.58f,band+Vector3.up*.8f,.86f,.38f,uniform);
+      Box(band.x,band.y,band.z-.92f,1.73f,.18f,1.32f,uniform);
+      for(int s=-1;s<=1;s+=2)
+        Tube(band+V(.86f*s,-.22f,0),band+V(1.12f*s,-.22f,0),.47f,.47f,black);
+    }
+
     public void Workshop()
     {
       for(int i=0;i<5;i++)
@@ -277,6 +446,8 @@ public sealed class FlightBay : MonoBehaviour
       }
       Trolley(-55,-21);
       Trolley(38,-59);
+      Mechanic(-52,-15.28f,0x505b4b,1.18f);
+      Mechanic(34.4f,-53.33f,0x444f55,1.62f);
       for(int i=0;i<7;i++)
       {
         float x=-73+i%3*6.8f,z=21+i/3*7;

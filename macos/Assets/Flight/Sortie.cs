@@ -13,7 +13,8 @@ public sealed partial class Sortie : MonoBehaviour {
   FlightAudio sound;
   FlightWorld world;
   FlightEffects effects;
-  GameObject bay,hero;
+  GameObject bay,hero,railBed;
+  readonly List<GameObject> brokenCars=new List<GameObject>(3);
   readonly GameObject[] formation=new GameObject[2];
   Rules rules;
   Mission selected;
@@ -30,7 +31,7 @@ public sealed partial class Sortie : MonoBehaviour {
   readonly Dictionary<string,Stack<GameObject>> pool=new Dictionary<string,Stack<GameObject>>();
   readonly List<int> removed=new List<int>();
   readonly HashSet<int> seen=new HashSet<int>();
-  readonly string[] difficulty={"训练","标准","精英"};
+  readonly string[] difficulty={"训练","标准","精英","王牌"};
   bool check;
   [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
   static void Boot() {
@@ -87,6 +88,7 @@ public sealed partial class Sortie : MonoBehaviour {
     PlayerPrefs.Save();
   }
   void OnDestroy() {
+    CloseSettings();
     rules?.Dispose();
     if(weather)Destroy(weather);
     if(weatherMesh)Destroy(weatherMesh);
@@ -121,7 +123,8 @@ public sealed partial class Sortie : MonoBehaviour {
   }
   void Brief() {
     StopTrack();
-    fromMap=false;
+    ClearRadio();
+    fromMap=assaultSelected=false;
     if(menu.jobs[selectedId-1].access=="locked")selectedId=menu.next;
     ClearActors();
     effects.ResetFlight();
@@ -232,10 +235,10 @@ public sealed partial class Sortie : MonoBehaviour {
       rules.Change();
       if(day!=menu.day||id!=menu.daily){OpenMap();Pick(menu.daily);return;}
     }
-    if(kind<2&&menu.jobs[id-1].access=="locked") return;
+    if(kind!=2&&kind!=3&&menu.jobs[id-1].access=="locked") return;
     StopTrack();
     selectedId=id;
-    departure=!check&&!automated&&(page==Page.Briefing||page==Page.Map||page==Page.Hangar)?1:0;
+    departure=kind!=5&&!automated&&(page==Page.Briefing||page==Page.Map||page==Page.Hangar)?1:0;
     route=kind;
     side=kind==1;
     ClearActors();
@@ -249,7 +252,8 @@ public sealed partial class Sortie : MonoBehaviour {
     ThemeTexture("muted");
     ThemeTexture("full");
     // Load common airframes and this route's boss before the flight clock starts.
-    PrimeModel("fighter",6);
+    bool finalFormation=id==22&&kind!=5;
+    PrimeModel("fighter",finalFormation?9:6);
     PrimeModel("bomber",2);
     PrimeModel("courier",1);
     PrimeModel("director",1);
@@ -262,14 +266,36 @@ public sealed partial class Sortie : MonoBehaviour {
       PrimeModel("launcher",1);
     }else PrimeModel("submarine",1);
     PrimeModel("leader",1);
-    PrimeModel("raider",2);
+    PrimeModel("raider",finalFormation?3:2);
     PrimeModel("tank",2);
     PrimeModel("fort",2);
-    if(selected.naval)PrimeModel("boat",2);
+    if(selected.naval){
+      PrimeModel("boat",2);
+      PrimeModel("cutter",1);
+    }
     if(!string.IsNullOrEmpty(selected.bossModel))PrimeModel(selected.bossModel,1);
     rules.Start(id,kind);
+    if(frame.support.weapon=="wing")PrimeModel("wingman",2);
+    if(frame.assault){
+      if(!selected.naval)PrimeModel("roofRocket",1);
+      if(id==3||id==8||id==19||id==22)PrimeModel("diver",2);
+      if(id==15||id==18||id==21||id==22)PrimeModel("rangefinder",1);
+      if(id==2||id==14)PrimeModel("ambush",1);
+      if(id==8||id==19){
+        PrimeModel("minelayer",1);
+        PrimeModel("buoy",3);
+      }
+      if(id==6||id==15){
+        PrimeModel("railEngine",1);
+        PrimeModel("railGun",2);
+        if(!railBed)railBed=fleet.Create("railBed");
+        railBed.SetActive(true);
+      }
+    }
     WarmFlightText();
-    if(kind==0&&!frame.practice)Save();
+    if((kind==0||kind==4)&&!frame.practice)Save();
+    StartRecorder();
+    ClearRadio();
     sound.Select(id);
     sound.Pause(false);
     elapsed=settling=pitch=shake=0;
@@ -282,13 +308,16 @@ public sealed partial class Sortie : MonoBehaviour {
     cursor=Input.mousePosition;
     mouse=false;
     page=Page.Playing;
+    PauseRadio(false);
     sound.Pause(false);
   }
   void Pause(){
     if(page!=Page.Playing||frame.status!="playing")return;
     if(departure>0)FlightView();
     if(route==2){rules.Change(8,0);Save();}
+    rules.ReadPauseReport();
     page=Page.Pause;
+    PauseRadio(true);
     sound.Pause(true);
   }
   void OnApplicationFocus(bool focused){
@@ -306,16 +335,24 @@ public sealed partial class Sortie : MonoBehaviour {
       if(!automated)AdvanceOpening(Time.unscaledDeltaTime,Input.anyKeyDown);
       return;
     }
+    if(!playingTrack&&(page==Page.Briefing||page==Page.Map||page==Page.Hangar))
+      sound.Menu(page==Page.Map?1:page==Page.Hangar?2:0);
+    if(reviewOpen){if(Input.GetKeyDown(KeyCode.Escape))CloseReview();return;}
     if(chooseMode&&Input.GetKeyDown(KeyCode.Escape)){chooseMode=false;return;}
     if(profilesOpen){
       if(Input.GetKeyDown(KeyCode.Escape))CloseProfiles();
       return;
     }
     if(settingsOpen){
-      if(Input.GetKeyDown(KeyCode.Escape)){if(dropdown>=0)dropdown=-1;else settingsOpen=false;}
+      if(Input.GetKeyDown(KeyCode.Escape))CloseSettings();
+      else PollRelease();
       return;
     }
-    if(automated||chooseMode)return;
+    if(automated){
+      if(checkStep>=0)CheckFlightUpdate();
+      return;
+    }
+    if(chooseMode)return;
     if(Input.GetKeyDown(KeyCode.M)) ToggleMusic();
     if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.P)) {
       if(page==Page.Pause) Resume();
@@ -331,7 +368,7 @@ public sealed partial class Sortie : MonoBehaviour {
         Change(2,(menu.active+menu.count+(Input.GetKeyDown(KeyCode.RightArrow)?1:-1))%menu.count);
       }
       Preview();
-      if(!check&&Input.GetKeyDown(KeyCode.Return)&&page==Page.Briefing) Launch(selectedId);
+      if(Input.GetKeyDown(KeyCode.Return)&&page==Page.Briefing) Launch(selectedId);
       return;
     }
     if(page!=Page.Playing)return;
@@ -350,6 +387,7 @@ public sealed partial class Sortie : MonoBehaviour {
       DrawBossDefeat(settling);
       effects.Draw(frame,dt);
       if(settling>(frame.status=="won"?1.7f:1.05f)) {
+        ClearRadio();
         page=Page.Result;
         sound.Pause(true);
       }
@@ -374,6 +412,7 @@ public sealed partial class Sortie : MonoBehaviour {
   void Advance(float dt,float x,float y,bool bomb,int horizontal,int vertical,bool pointed) {
     bool wasBoss=frame.boss;
     rules.Tick(dt,x,y,bomb,horizontal,vertical,pointed);
+    if(checkStep>=0)checkTickedAt=System.Diagnostics.Stopwatch.GetTimestamp();
     Present(frame.advance,wasBoss);
   }
   void Present(float dt,bool wasBoss) {
@@ -388,21 +427,26 @@ public sealed partial class Sortie : MonoBehaviour {
     flashAge=Mathf.Max(0,flashAge-dt);
     shake=Mathf.Max(0,shake-dt*23);
     foreach(var e in f.events) {
-      if(e.type=="explode"||e.type=="blast"||e.type=="crash")shake=Mathf.Max(shake,Mathf.Min(8,e.size/13));
+      if(e.type=="blast"||e.type=="crash"||e.type=="explode"&&e.kind=="boss")shake=Mathf.Max(shake,Mathf.Min(8,e.size/13));
       if(e.type=="hurt"){shake=Mathf.Max(4,shake);hurtAge=.31f;}
       if(e.type=="chain" && e.kind=="mount")shake=Mathf.Max(3,shake);
       if(e.type=="blast"||e.kind=="boss"&&e.type=="explode")flashAge=.10f;
       world.Excavate(e,f.distance);
       string cue=e.type=="salvo"?(e.pattern=="lock"||e.pattern=="sweep"||e.pattern=="missile"||e.pattern=="burst"?e.pattern:e.weapon??e.type):e.type;
       if(e.type=="crash")cue=e.ground?"explode":"splash";
-      sound.Play(cue,e.size,e.x);
+      if(e.type=="roof")cue="chain";
+      sound.Play(cue=="airburst"?"flak":cue,e.size,e.x);
       if((e.type=="blast"&&!e.ground)||((e.type=="explode"||e.type=="chain")&&
           (e.kind=="boat"||e.bossType=="ship"||e.bossType=="carrier")))
         sound.Play("splash",e.size,e.x);
-      if(e.type=="blast"||e.type=="crash"||e.type=="strafe"||(e.ground&&e.type=="explode"))
-        world.Blast(e.x,e.y,f.distance,e.size,e.type,e.kind);
+      if(e.type=="blast"||e.type=="crash"||e.type=="strafe"||e.type=="roof"||(e.ground&&e.type=="explode"))
+        world.Blast(e.x,e.y,f.distance,e.size,e.type,e.car??e.wreck??e.kind);
+      if(!string.IsNullOrEmpty(e.car))Derail(e);
     }
-    cam.transform.position=new Vector3(Mathf.Sin(f.time*220)*shake*shakeGain,1558.846f,-900);
+    float kick=shake*shakeGain*(hurtAge>0?.86f:.42f);
+    cam.transform.position=new Vector3(Mathf.Sin(f.time*46)*kick,1558.846f,-900);
+    RecordFlight(f);
+    RadioTraffic(f,wasBoss);
     float target=Mathf.Clamp((f.player.y-previousY)/Mathf.Max(1,4200*dt),-.16f,.16f);
     pitch+=(target-pitch)*(1-Mathf.Exp(-15*dt));
     previousY=f.player.y;
@@ -423,6 +467,47 @@ public sealed partial class Sortie : MonoBehaviour {
     scorch.SetFloat(charId,amount);
     foreach(var surface in obj.GetComponent<FlightPose>().surfaces)surface.SetPropertyBlock(scorch);
   }
+  void Derail(Cue e){
+    if(!railBed||!active.TryGetValue(e.source,out var car))return;
+    active.Remove(e.source);
+    car.transform.SetParent(railBed.transform,false);
+    car.transform.localPosition=new Vector3(e.x,1.4f,0);
+    bool engine=e.car=="railEngine";
+    car.transform.localScale=new Vector3(1,engine?.64f:.78f,1);
+    car.transform.localRotation=Quaternion.Euler(5,engine&&selectedId==15?177:-3,3);
+    var pose=car.GetComponent<FlightPose>();
+    if(pose.turret)pose.turret.localRotation=Quaternion.Euler(-8,12,13);
+    if(pose.cradle)pose.cradle.localRotation=Quaternion.identity;
+    BurnHull(car,.92f);
+    brokenCars.Add(car);
+  }
+
+  // A rear car coasts for 0.65 s after a coupling breaks. Keep a wreck
+  // ahead of its buffers without moving a surviving actor or its hitbox.
+  void CoastWrecks(Actor[] units){
+    float dir=selectedId==6?1:-1;
+    for(int pass=0;pass<brokenCars.Count;pass++){
+      bool moved=false;
+      foreach(var wreck in brokenCars){
+        var p=wreck.transform.localPosition;
+        float front=p.x*dir;
+        float limit=front;
+        foreach(var car in units){
+          if(car.model=="railGun"&&car.x*dir<front)limit=Mathf.Max(limit,car.x*dir+82);
+        }
+        foreach(var other in brokenCars){
+          float x=other.transform.localPosition.x*dir;
+          if(x<front)limit=Mathf.Max(limit,x+82);
+        }
+        if(limit<=front)continue;
+        p.x=limit*dir;
+        wreck.transform.localPosition=p;
+        moved=true;
+      }
+      if(!moved)break;
+    }
+  }
+
   // Keep the final pose independent of simulation time, which stops on victory.
   void DrawBossDefeat(float t){
     if(frame.status!="won"||lastBoss.kind!="boss"||!active.TryGetValue(lastBoss.id,out var obj))return;
@@ -449,6 +534,11 @@ public sealed partial class Sortie : MonoBehaviour {
     if(f.status=="lost")hero.SetActive(false);
     effects.WingTips(hero.transform,menu.active);
     fleet.Animate(hero,f.time,p.invuln>0&&Mathf.Sin(f.time*23)>0?.055f:0,0,false,0,0);
+    if(railBed&&railBed.activeSelf){
+      float crossing=selectedId==6?2324:3640;
+      railBed.transform.position=FlightSpace.At(0,400+f.distance-crossing,25);
+      if(brokenCars.Count!=0)CoastWrecks(f.units);
+    }
     seen.Clear();
     foreach(var a in f.units){
       if(a.kind=="boss")lastBoss=a;
@@ -465,10 +555,16 @@ public sealed partial class Sortie : MonoBehaviour {
       float h=Mathf.Lerp(a.altitude,a.grounded?24:2,d*d);
       var pose=obj.GetComponent<FlightPose>();
       float roll=a.kind=="boss"&&h>100?-1.3f*a.angle:a.bank;
-      float tilt=0;
+      float tilt=0,steering=0;
+      if(a.model=="diver"){
+        float plunge=a.plunge;
+        tilt=(plunge<pose.pitch?-.37f:.43f)*Mathf.Sin(plunge*Mathf.PI)*(1-d);
+        pose.pitch=plunge;
+      }
       if(a.kind=="fighter"&&a.model!="rotor"){
         if(d<=0&&f.advance>0){
-          float target=-.26f*a.angle-.29f*(float)System.Math.Tanh((a.angle-pose.yaw)*.86/f.advance);
+          steering=(float)System.Math.Tanh((a.angle-pose.yaw)*.86/f.advance);
+          float target=-.26f*a.angle-.29f*steering;
           float dive=.21f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((a.sortieAge-1.2f)/2.4f));
           float response=1-Mathf.Exp(-10*f.advance);
           pose.roll+=(target-pose.roll)*response;
@@ -480,7 +576,10 @@ public sealed partial class Sortie : MonoBehaviour {
       }
       roll=roll*(1-d)+3.67f*spin;
       obj.transform.SetPositionAndRotation(FlightSpace.At(a.x,a.y,h),Quaternion.Euler((tilt+.98f*d)*Mathf.Rad2Deg,-(a.angle+spin*.62f)*Mathf.Rad2Deg,roll*Mathf.Rad2Deg));
+      if(a.model=="railEngine"&&selectedId==15)obj.transform.rotation=Quaternion.Euler(0,180,0);
       obj.transform.localScale=Vector3.one*(a.kind=="escort"?.68f:1);
+      if((a.model=="leader"||a.model=="raider")&&steering!=0)
+        effects.EnemyWingTips(obj.transform,a,steering,f.time);
       fleet.SetMounts(obj,a.left,a.right);
       if(a.kind=="boss")pose.AlignBatteries(a.span,a.angle);
       bool vessel=a.kind=="boat"||a.model=="ship"||a.model=="carrier";
@@ -491,6 +590,7 @@ public sealed partial class Sortie : MonoBehaviour {
       if(pose.rack)pose.rack.localRotation=Quaternion.AngleAxis(Mathf.DeltaAngle(0,heading)*a.deploy,Vector3.up)*pose.rack.localRotation;
       if(d>0&&!charred.Contains(obj))BurnHull(obj,.74f/.9f);
     }
+    if(railBed&&railBed.activeSelf)fleet.SeparateGuns(f,active);
     if(f.status=="won"&&lastBoss.kind=="boss"){
       foreach(var e in f.events)if(e.type=="win"){lastBoss.x=e.x;lastBoss.y=e.y;}
       seen.Add(lastBoss.id);
@@ -515,6 +615,12 @@ public sealed partial class Sortie : MonoBehaviour {
     while(left-->0)Recycle(fleet.Create(kind));
   }
   void ClearActors() {
+    foreach(var car in brokenCars){
+      car.transform.SetParent(null,false);
+      Recycle(car);
+    }
+    brokenCars.Clear();
+    if(railBed)railBed.SetActive(false);
     weatherLayer.enabled=false;
     hurtAge=flashAge=0;
     foreach(var obj in active.Values)Recycle(obj);

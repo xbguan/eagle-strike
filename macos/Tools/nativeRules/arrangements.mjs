@@ -32,12 +32,12 @@ export const arrangements = [
     'anvil','-1-15- 1-22--','KTKSTK'),
 
   // 03 · Fields
-  sortie('双尾剪影','151-12',[
-    cue(121,'major','reed','1645','3.5.8. 6.5865','K-S--T','麦田上保留木管的明亮三拍，末拍开始提速。'),
-    cue(129,'mixolydian','spiccato','4175','4-6864 3-5815','K-STS-','穿过果林时短弓隔拍跳进。'),
-    cue(138,'minor','horn','6455','6.8656 4.6757','KTS-KS','跑道前圆号从大调转入小调。')
-  ],cue(156,'harmonic','strings','1515','8-5378 5-2789','KSKT-S','截击机交叉俯冲，高弦下行后急折回升。'),'873-58 975-79',
-    'reed','--835- 53-257','KTSKKT'),
+  sortie('双尾剪影','1-5152',[
+    cue(130,'phrygian','cello','1215','1..21- 2-15..','K--T-K','麦浪低处传来小二度警讯，低弦分成两组三连音，号角只在远处应答。'),
+    cue(138,'minor','spiccato','1615','151-85 686-53','K-TKS-','果林中两组跳弓交错咬住军鼓，最后一拍为截击留出空隙。'),
+    cue(146,'harmonic','horn','1465','1.5-78 4.8-54','K-SKTK','跑道出现时圆号拉开五度，升导音提前引出双尾截击机的俯冲。')
+  ],cue(158,'harmonic','strings','1615','875-18 653-57','KT-KKS','两次高弦俯冲之间留出短空拍，低铜管反向攀升。'),'8-1578 6-5789',
+    'lowBrass','--1578 6-53-5','KKSTKT'),
 
   // 04 · Canal
   sortie('闸门震响','121-115',[
@@ -199,7 +199,7 @@ export const arrangements = [
 export const fieldOrders=[
   ['horn',    '1..55.8.', 'lowBrass','1.1-5.21', 'L-r-Lrr-'], // valley / bomber engines
   ['cello',   '1-53-2',   'lowBrass','11-21-',   'L-rR-r'],   // forest / armoured car
-  ['horn',    '3.58.5',   'brass',   '85-35-',   'L-r-Rr'],   // wheat / twin booms
+  ['horn',    '1..-21',   'brass',   '8-75-1',   'L-rR-l'],   // wheat / twin booms
   ['cello',   '12-55.1',  'lowBrass','1.2.115',  'L-R-lrR'],  // canal gates
   ['lowBrass','1.51-3.5', 'cello',   '11-55-21', 'L-lRR-r-'], // furnaces / platform
   ['cello',   '15-315-315', 'lowBrass','11-211-251','L-rRL-rRll'], // railway

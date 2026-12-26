@@ -9,7 +9,7 @@ public sealed class FlightEffects : MonoBehaviour
     struct Particle
     {
         public float X,Y,Vx,Vy,Vh,Size,Age,Life,Spin,Turn;
-        public int Type, Seed;
+        public int Type, Seed, Material;
         public bool Anchored,Fresh;
     }
 
@@ -99,8 +99,8 @@ public sealed class FlightEffects : MonoBehaviour
         clock=0;
         lastTime = -1;
         lastDistance = muzzle = beam = wound = 0;
-        head=used=markCount=Splashes=Craters=0;
-        imprintCount=TreadPairs=Footprints=0;
+        head=used=mistHead=mistCount=markCount=Splashes=Craters=0;
+        imprintCount=TreadPairs=Footprints=vehicleCount=0;
         contactModel=null;
         OnRails=false;
         next = rewardIndex = 0;
@@ -153,11 +153,11 @@ public sealed class FlightEffects : MonoBehaviour
         points.Add(new Vertex(p-right+down,c,new Vector3(u,v2,a),launch));
     }
 
-    void Add(int type,float x,float y,float size,float life,float speed=0,float delay=0,bool anchored=false)
+    void Add(int type,float x,float y,float size,float life,float speed=0,float delay=0,bool anchored=false,int materialId=0)
     {
         float a=Rand()*Tau;
         particles[next] = new Particle {
-            Type=type, X=x, Y=y, Size=size, Age=-delay, Life=life, Anchored=anchored, Fresh=true, Seed=(int)(Rand()*4),
+            Type=type, X=x, Y=y, Size=size, Age=-delay, Life=life, Anchored=anchored, Fresh=true, Seed=(int)(Rand()*4), Material=materialId,
             Turn=a, Spin=Rand()*2-1, Vx=Mathf.Cos(a)*speed, Vy=Mathf.Sin(a)*speed,
             Vh=type==Spray ? life*780 : type==Shard || type==Panel ? 135+Rand()*245 : 0
         };
@@ -167,7 +167,7 @@ public sealed class FlightEffects : MonoBehaviour
     struct GroundMark
     {
         public float X,North,Radius,Age;
-        public int Variant;
+        public int Variant,Material;
         public bool Crater,Crash;
     }
     // Store the map position, never integrate the scroll into these anchors.
@@ -187,11 +187,11 @@ public sealed class FlightEffects : MonoBehaviour
     public readonly Reward[] Rewards=new Reward[16];
     int rewardIndex;
     public int Splashes {get;private set;}
-    void Stamp(Cue e,float radius,float distance,float delay=0)
+    void Stamp(Cue e,float radius,float distance,float delay=0,int materialId=0)
     {
         if(markCount==marks.Length)System.Array.Resize(ref marks,marks.Length*2);
         marks[markCount++]=new GroundMark{
-            X=e.x,North=distance-e.y,Age=-delay,Radius=radius,Variant=((int)Mathf.Abs(e.x*7+e.y*13))%4,
+            X=e.x,North=distance-e.y,Age=-delay,Radius=radius,Variant=((int)Mathf.Abs(e.x*7+e.y*13))%4,Material=materialId,
             Crater=e.type=="blast"||e.type=="crash"||e.bossType=="mech",Crash=e.type=="crash"
         };
     }
@@ -202,6 +202,11 @@ public sealed class FlightEffects : MonoBehaviour
     // A crawler retraces the same 544-unit corridor. Merge returning shoe
     // impressions, including when the scrolling map stops during a boss fight.
     readonly Imprint[] imprints=new Imprint[128];
+    // Ground vehicles move on a short cross-road apron. Keep one strip per
+    // chassis, including after it parks, is bombed or leaves the actor pool.
+    struct VehicleStrip { public int id; public float north,first,last; }
+    readonly VehicleStrip[] vehicles=new VehicleStrip[32];
+    int vehicleCount;
     int imprintCount,contactId,routeId;
     bool seaRoute;
     string contactModel;
@@ -284,13 +289,37 @@ public sealed class FlightEffects : MonoBehaviour
         OnRails=false;
         if(seaRoute)return;
         bool moving=false;
-        if(f.units!=null)foreach(var b in f.units)if(b.kind=="boss"&&b.hp>0){
-            Contact(b,f.time);
-            moving=true;
-            break;
+        if(f.units!=null)foreach(var b in f.units){
+            if(b.kind=="boss"&&b.hp>0){
+                Contact(b,f.time);
+                moving=true;
+            }else if(b.kind=="tank"&&b.driveSpeed>0&&b.hp>0){
+                int i=0;
+                while(i<vehicleCount&&vehicles[i].id!=b.id)i++;
+                if(i==vehicles.Length)continue;
+                float trail=b.x-Mathf.Sign(b.angle)*20;
+                if(i==vehicleCount)vehicles[vehicleCount++]=new VehicleStrip{id=b.id,north=lastDistance-b.y,first=trail};
+                vehicles[i].last=trail;
+            }
         }
         if(!moving)contactModel=null;
-        int kept=0,snow=routeId==12?1:0;
+        int kept=0,snow=routeId==12||routeId==14?1:0;
+        for(int i=0;i<vehicleCount;i++){
+            var strip=vehicles[i];
+            float y=lastDistance-strip.north;
+            if(y>845)continue;
+            vehicles[kept++]=strip;
+            float span=strip.last-strip.first;
+            float length=Mathf.Abs(span);
+            for(float edge=0;edge<length;edge+=7){
+                float width=Mathf.Min(7,length-edge);
+                float x=strip.first+Mathf.Sign(span)*(edge+.5f*width);
+                for(int s=-1;s<=1;s+=2)
+                    Sprite(44+snow,x,y+s*17,width+.3f,7,0,Color.white,.73f,height:25);
+            }
+        }
+        vehicleCount=kept;
+        kept=0;
         Footprints=TreadPairs=0;
         for(int i=0;i<imprintCount;i++){
             var mark=imprints[i];
@@ -330,28 +359,37 @@ public sealed class FlightEffects : MonoBehaviour
                 Sprite(Solid,x,y,1.1f*r,.23f*r,angle,Iron,height:38);
                 Sprite(Disc,x,y,.43f*r,r,angle+.16f,Iron,height:38);
             }
-            float fade=Mathf.Clamp01(1-m.Age/6)*Mathf.Clamp01(m.Age*1.65f);
+            float linger=m.Material==5?10:m.Material==2?8:m.Material==4?3:6;
+            float fade=Mathf.Clamp01(1-m.Age/linger)*Mathf.Clamp01(m.Age*1.65f);
             if(fade<=0)continue;
-            FireColumn(x,y,Mathf.Clamp(r/58,.46f,1.21f),m.Age+m.Variant*.41f,fade);
+            FireColumn(x,y,Mathf.Clamp(r/58,.46f,1.21f),m.Age+m.Variant*.41f,fade,m.Material);
         }
         markCount=kept;
     }
 
-    void FireColumn(float x,float y,float k,float age,float fade)
+    void FireColumn(float x,float y,float k,float age,float fade,int materialId=0)
     {
         // Reverse depth order: wind shears the high, cooler layers over the hot base.
-        float phase=age*.49f;
+        bool fuel=materialId==5,stack=materialId==4;
+        float phase=age*(fuel?.59f:.49f);
         float tilt=wind+gust*.13f+Mathf.Sin(x*.17f)*7;
-        for(int j=0;j<9;j++){
-            float t=(phase+j/9f)%1;
+        int layers=fuel?10:stack?6:8;
+        int first=(int)(phase*layers);
+        for(int layer=layers-1;layer>=0;layer--){
+            // Keep older puffs behind younger puffs even as the cycle wraps.
+            int j=(layer+layers-first%layers)%layers;
+            float t=(phase+(float)j/layers)%1;
             float roll=age*.72f+j*2.4f;
-            float size=k*(36+110*t);
+            float size=k*(36+(fuel?119:95)*t);
             float drift=t*k*(tilt*(1.62f+.92f*t)+19*Mathf.Sin(roll+t*3));
-            float rise=k*t*(135-18*t+15*Mathf.Cos(roll));
+            float rise=k*t*((fuel?177:135)-18*t+15*Mathf.Cos(roll));
             float glow=Mathf.Clamp01(1-t*2.8f);
-            Sprite((t<.23f?8:36)+(j&3),x+drift,y-rise,size,size*.94f,roll,
-                new Color(1+glow*1.42f,1+.15f*glow,1-.28f*glow),fade*(1-t*t)*.91f);
+            Color tint=stack?new Color(.85f,.89f,.93f):new Color(1+glow*1.42f,1+.15f*glow,1-.28f*glow);
+            if(fuel)tint*=Color.Lerp(Color.white,new Color(.44f,.42f,.41f),t);
+            Sprite((stack?32:t<.23f?8:36)+(j&3),x+drift,y-rise,size,size*.94f,roll,
+                tint,fade*(1-t*t)*Mathf.Clamp01(t*17)*.91f);
         }
+        if(stack)return;
         float flutter=.86f+.13f*Mathf.Sin(age*27+x);
         Sprite(Glow,x,y,k*94,k*81,0,Fire,fade*flutter*.66f,true);
         for(int j=0;j<4;j++){
@@ -361,23 +399,33 @@ public sealed class FlightEffects : MonoBehaviour
     }
 
     // Structural collapse arrives from the world before Draw updates lastDistance.
-    public void Collapse(float x,float y,float size,bool splash,int order,float distance)
+    public void Collapse(float x,float y,float size,int materialId,int order,float distance)
     {
         if(order>=14)return;
         float delay=.045f+.037f*Mathf.Min(order,10);
         float r=Mathf.Clamp(size,12,62);
-        if(splash){
+        if(materialId==6){
             Add(Foam,x,y,0,1.35f,0,delay,true);
             for(int j=0;j<8;j++)Add(Spray,x,y,18+Rand()*14,.55f+Rand()*.21f,120+Rand()*105,delay,true);
             return;
         }
-        if(order<6)Stamp(new Cue{x=x,y=y},r*.96f,distance,delay);
+        // The route tags distinguish brick, timber, metal, stacks and fuel tanks.
+        bool timber=materialId==2,steel=materialId==3,fuel=materialId==5;
+        if(order<6)Stamp(new Cue{x=x,y=y},r*.96f,distance,delay,materialId);
         for(int j=0;j<5;j++){
             float a=(j+Rand()*.3f)*Tau/5;
             float dx=Mathf.Cos(a)*r*.35f,dy=Mathf.Sin(a)*r*.23f;
-            Add(j==0?Smoke:Dirt,x+dx,y+dy,r*(1.3f+Rand()),1.11f+Rand()*.54f,r*3.5f,delay+j*.019f,true);
+            Add(fuel?Soot:j==0?Smoke:Dirt,x+dx,y+dy,r*(1.3f+Rand()),1.11f+Rand()*.54f,r*3.5f,delay+j*.019f,true,materialId);
         }
-        if(order<3){
+        if(steel||timber||fuel)for(int j=0;j<(steel?8:4);j++)
+            Add(Shard,x,y,1+Rand()*1.7f,.28f+Rand()*.35f,steel?252:146,delay+j*.015f,true);
+        if(fuel&&order<6){
+            float second=delay+.29f;
+            Add(Shock,x,y,r*2.26f,.34f,0,second,true);
+            for(int j=0;j<3;j++)
+                Add(Flame,x+(j-1)*r*.25f,y-5*j,r*1.67f,.54f,r,second+.07f*j,true);
+        }
+        if(order<3&&materialId!=4){
             Add(Flame,x,y,r*1.58f,.49f,8,delay,true);
             Add(Soot,x,y,r*2,.79f+Rand(),r,delay+.04f,true);
         }
@@ -448,6 +496,22 @@ public sealed class FlightEffects : MonoBehaviour
         {
             case "fire": muzzle=.058f; return;
             case "laser": beam=.10f; return;
+            case "roof":
+                Add(Shock,x,y,58,.21f);
+                for(int i=0;i<5;i++){
+                    Add(Soot,x+(i-2)*7,y,29+Rand()*14,.91f,42,.028f*i,true);
+                    Add(Shard,x,y,3,.44f,146+Rand()*70);
+                }
+                return;
+            case "airburst":
+                Add(Flame,x,y,47,.112f);
+                Add(Shock,x,y,e.size*1.92f,.19f);
+                for(int i=0;i<12;i++)Add(Shard,x,y,2.3f,.19f,130+Rand()*160);
+                for(int i=0;i<6;i++){
+                    float angle=Tau*i/6;
+                    Add(Soot,x+19*Mathf.Cos(angle),y+16*Mathf.Sin(angle),31+Rand()*15,.78f+Rand()*.46f,22,.046f);
+                }
+                return;
             case "salvo":
                 float span=e.pattern=="missile"||e.pattern=="lock"?41:e.weapon=="shell"?33:e.weapon=="tracer"?17:24;
                 float mx=Mathf.Sin(e.heading)*span,my=Mathf.Cos(e.heading)*span;
@@ -473,9 +537,19 @@ public sealed class FlightEffects : MonoBehaviour
         int count=radius>70 ? 10 : 5;
         if(!water&&(e.ground || e.kind=="tank" || e.kind=="fort" || e.kind=="depot" || e.bossType=="mech"))
             Stamp(e,e.type=="blast"?106:crash?radius*1.35f:Mathf.Min(106,radius),lastDistance);
-        if(e.type=="explode" && (e.kind=="fighter" || e.kind=="bomber"))
-            for(int i=0;i<(e.kind=="bomber"?5:3);i++)
+        if(e.type=="explode" && (e.kind=="fighter" || e.kind=="bomber")){
+            // A short engine flash leaves the rolling hull visible. Detached
+            // wings and a full fireball belong to a mid-air breakup.
+            if(e.falling){
+                Add(Shock,x,y,radius,.18f);
+                Add(Flame,x,y,radius*.74f,.22f);
+                Add(Smoke,x,y,radius*.69f,.64f,42);
+                for(int i=0;i<7;i++)Add(Shard,x,y,2+Rand()*2,.31f+Rand()*.27f,86+Rand()*145);
+                return;
+            }
+            for(int i=0;i<6;i++)
                 Add(Panel,x,y,radius*(.32f+.27f*Rand()),.69f+.28f*Rand(),145+Rand()*210);
+        }
         if(water)
         {
             Splashes++;
@@ -553,7 +627,10 @@ public sealed class FlightEffects : MonoBehaviour
         {
             case Dirt:
                 r*=.48f+1.38f*Mathf.Sqrt(t);
-                Sprite(32+p.Seed,x,y,r,r*.68f,p.Turn,Color.white,.72f*(1-t*t)*Mathf.Clamp01(p.Age*15));
+                Color dust=p.Material==2?new Color(1.08f,.81f,.59f):
+                    p.Material==4?new Color(.98f,1,1.12f):
+                    p.Material==0&&routeId>=12&&routeId<=14?new Color(1.42f,1.75f,2.12f):Color.white;
+                Sprite(32+p.Seed,x,y,r,r*.68f,p.Turn,dust,.72f*(1-t*t)*Mathf.Clamp01(p.Age*15));
                 break;
             case Foam:
                 if(r==0){
@@ -728,7 +805,7 @@ public sealed class FlightEffects : MonoBehaviour
             Sprite(Solid,u.x+side*4,u.y-41+8*i,11,6,side*.55f,Iron);
             Sprite(Solid,u.x+side*4,u.y-41+8*i,10,3,side*.55f,Blue);
         }
-        if(u.model=="launcher"){
+        if(u.model=="launcher"||u.model=="roofRocket"){
             if(charge>0||u.arming&&u.deploy>0)
                 Countdown(u.x,u.y,33-charge*9,charge>0?charge:u.deploy,charge>.76f?Color.white:Hot);
             if(charge>0)Sprite(Glow,u.x,u.y,14+24*charge,14+24*charge,0,Fire,.88f,true);
@@ -851,19 +928,16 @@ public sealed class FlightEffects : MonoBehaviour
                     Sprite(36+i,x+side*34-13*t,y+5-37*t,16+18*t,17+19*t,.38f*t,Color.white,.84f*(1-t));
                 }
             }
-        }else if(unit.model=="leader"||unit.model=="raider"){
+        }else if(!unit.broken&&(unit.model=="leader"||unit.model=="raider")){
             float dx=Mathf.Sin(unit.angle),dy=Mathf.Cos(unit.angle);
-            float len=unit.broken?28:48+38*Mathf.Abs(dx);
+            if(unit.model=="raider"){
+                Sprite(Glow,x-33*dx,y-33*dy,16,16,0,Hot,.85f,true);
+                return;
+            }
             for(int side=-1;side<=1;side+=2){
-                float u=x+side*dy*29,v=y-side*dx*29;
-                Sprite(Solid,u-dx*len*.5f,v-dy*len*.5f,2,len,-unit.angle,Color.white,.37f);
-                Sprite(Solid,u-dx*len*.21f,v-dy*len*.21f,1.3f,len*.42f,-unit.angle,Color.white,.66f);
-                if(unit.broken||unit.model!="leader")continue;
                 Sprite(Solid,x-33*dx+side*4,y-33*dy-2,12,5,-side*.52f,Iron);
                 Sprite(Solid,x-33*dx+side*4,y-33*dy-2,10,2,-side*.52f,Hot);
             }
-            if(!unit.broken&&unit.model=="raider")
-                Sprite(Glow,x-33*dx,y-33*dy,16,16,0,Hot,.85f,true);
         }
     }
 
@@ -953,6 +1027,13 @@ public sealed class FlightEffects : MonoBehaviour
             Sprite(Glow,x,y,21,13,angle,tracer,.6f,true);
             return;
         }
+        if(s.pattern=="fuse"){
+            Sprite(Disc,x,y,24,9,angle,Iron);
+            Sprite(Disc,x,y,20,6,angle,Steel);
+            Sprite(Disc,x+dx*6,y+dy*6,8,6,angle,Hot);
+            Sprite(Glow,x-12*dx,y-12*dy,38,16,angle,Fire,.92f,true);
+            return;
+        }
         if(s.pattern=="arc"||s.pattern=="follow")color=Rose;
         if(s.pattern=="sweep")color=new Color(1.9f,.55f,.09f);
         if(missile)
@@ -1027,6 +1108,15 @@ public sealed class FlightEffects : MonoBehaviour
         Color signal=p>.76f?Hot:new Color(1.7f,.29f,.08f);
         switch(m.kind)
         {
+            case "fuse":
+                Sprite(Ring,x,y,2.24f*r,2.24f*r,0,Iron,.86f);
+                Sprite(Ring,x,y,2.20f*r,2.20f*r,0,signal,.79f);
+                for(int i=0;i<12;i++){
+                    float turn=i*Tau/12-Tau/4;
+                    float lengthLeft=i<12*p?7:2.5f;
+                    Sprite(Solid,x+r*Mathf.Cos(turn),y+r*Mathf.Sin(turn),lengthLeft,3,turn,signal,.94f);
+                }
+                return;
             case "ray":
                 float length=Mathf.Sqrt(r*r+m.ry*m.ry);
                 if(length<1) return;
@@ -1142,6 +1232,43 @@ public sealed class FlightEffects : MonoBehaviour
     Trace current;
     int head,used;
     static Vector2 Project(Vector3 p)=>new Vector2(p.x,400-.8660254f*p.z-.5f*p.y);
+    // A short-lived pair of soft puffs stays where the turning wings passed.
+    // No connection to a recycled airframe or to the next formation.
+    struct WingMist {
+        public Vector2 left,right;
+        public float time,angle,opacity;
+    }
+    readonly WingMist[] mist=new WingMist[72];
+    int mistHead,mistCount;
+    public void EnemyWingTips(Transform plane,Actor unit,float steering,float time){
+        float step=time-lastTime;
+        if(step<=0||step>.05f||unit.broken||unit.hp<=0||unit.fall>0)return;
+        float load=Mathf.InverseLerp(.29f,.77f,Mathf.Abs(steering));
+        if(load<=0)return;
+        float span=unit.model=="leader"?45:35;
+        ref var puff=ref mist[mistHead];
+        puff.left=Project(plane.TransformPoint(new Vector3(-span,2,12)));
+        puff.right=Project(plane.TransformPoint(new Vector3(span,2,12)));
+        puff.time=clock;
+        puff.angle=-unit.angle;
+        puff.opacity=.19f*load*Mathf.Min(1.6f,step*60);
+        mistHead=(mistHead+1)%mist.Length;
+        mistCount=Mathf.Min(mistCount+1,mist.Length);
+    }
+    void DrawWingMist(){
+        for(int i=0;i<mistCount;i++){
+            ref var puff=ref mist[(mistHead+mist.Length-1-i)%mist.Length];
+            float age=clock-puff.time;
+            if(age>=.22f){mistCount=i;break;}
+            float t=age/.22f,fade=1-t;
+            float x=wind*age*.52f,y=age*43;
+            for(int side=-1;side<=1;side+=2){
+                Vector2 p=side<0?puff.left:puff.right;
+                Sprite(Glow,p.x+x+side*t*t*3,p.y+y,9+12*t,22+6*t,puff.angle,
+                    new Color(.81f,.9f,1),puff.opacity*fade*fade,height:106);
+            }
+        }
+    }
     public void WingTips(Transform plane,int index){
         Vector3 tip=tips[index];
         current.right=Project(plane.TransformPoint(tip));
@@ -1356,6 +1483,7 @@ public sealed class FlightEffects : MonoBehaviour
         wind=-28+12*gust;
         GroundTravel(f);
         GroundEffects(dt);
+        DrawWingMist();
         // Rebuild a compact set of depth bins in a single traversal of the particle pool.
         for(int type=0;type<=Strike;type++)firstByType[type]=-1;
         for(int i=particles.Length-1;i>=0;i--){
@@ -1374,17 +1502,18 @@ public sealed class FlightEffects : MonoBehaviour
         Condensation(f);
         if(f.units!=null) foreach(var u in f.units)
         {
-            if(u.kind=="boat")Wake(u,f.time);
+            if(u.kind=="boat"&&u.model!="buoy")Wake(u,f.time);
             else if(u.kind=="boss")BatterySmoke(u,f.time);
             else if(u.fall<=0)FlightMark(u,f.time);
             if(u.fall>0){
-                for(int i=7;i>=0;i--){
+                for(int i=10;i>=0;i--){
                     float age=i*.045f;
                     if(age>u.fall)continue;
                     float x=u.x-age*(u.drift+u.spin*48*(u.fall-age*.5f));
                     float y=u.y-age*(124+190*(u.fall-age*.5f));
                     float r=(u.kind=="bomber"?29:18)+i*4;
-                    Sprite(8+i%4,x,y,r,r,u.spin*age*3,Color.white,.8f-.09f*i);
+                    x+=wind*age*.42f;
+                    Sprite(8+i%4,x,y,r,r,u.spin*age*3,new Color(.58f,.54f,.5f),.85f-.077f*i);
                     if(i<3)Sprite((i+(int)(f.time*20))%4,x,y,r*.9f,r*.9f,u.spin*u.fall,Color.white,1-i*.26f);
                 }
             }
@@ -1398,7 +1527,7 @@ public sealed class FlightEffects : MonoBehaviour
                 }
             }
             if(u.armored)Shield(u,ready&&u.@lock);
-            if(u.fall<=0)FireControl(u,p);
+            if(u.fall<=0&&!u.roofBroken)FireControl(u,p);
             if(u.jet.reach>0)FlameLane(u,f.time);
         }
         if(f.status=="playing")SupportFire(f);

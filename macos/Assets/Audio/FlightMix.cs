@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Threading;
 
 // Main thread publishes control values. Only the audio thread owns the voices.
 internal sealed class FlightMix
@@ -32,18 +33,20 @@ internal sealed class FlightMix
     }
 
     readonly Mission[] missions;
+    readonly Mission stations = new Mission {Starts=new float[3],Parts=new Phrase[3]};
     readonly float[][] clips;
     readonly Dictionary<string,int> sounds = new Dictionary<string,int>();
     readonly float[] cooldown;
-    readonly Voice[] voices = new Voice[48];
+    const int radioSlot = 48;
+    readonly Voice[] voices = new Voice[radioSlot+1];
     readonly int rate;
     readonly float ratio;
     readonly int engine, throttle, wind, rain, wash, misfire;
     readonly int drum, snare, rollClip, basses, lowBrass, brass, horn, cello, spiccato;
-    readonly int pursuit, tremolo, stab, bowUp, bowDown;
+    readonly int pursuit, tremolo, stab, bowUp, bowDown, callSign;
     readonly float[] ambience = new float[6];
-    readonly float[] nearWall, farWall;
-    int nearIndex, farIndex;
+    readonly float[] nearWall, farWall, ceiling, rear;
+    int nearIndex, farIndex, ceilingIndex, rearIndex;
 
     // A single producer and consumer share a bounded ring. No blocking on the DSP thread.
     readonly Note[] effects = new Note[128];
@@ -52,8 +55,12 @@ internal sealed class FlightMix
     volatile bool paused, muted, preview;
     volatile float roll;
     volatile float danger, approach = float.MaxValue;
-    volatile bool warning;
-    float tension, clearance;
+    volatile bool warning, radio;
+    int dispatch;
+    volatile int station = -1;
+    float tension, clearance, dialogue;
+    float listener;
+    int report;
     int pickup;
     volatile bool damaged;
     float misfireGain, previousAuxiliary, nextPass;
@@ -63,6 +70,7 @@ internal sealed class FlightMix
     Mission track;
     long clock;
     float bank, musicGain, level;
+    float lastLeft, lastRight;
     float time, bossAt = -1;
     int phase, sector = -1, variant;
 
@@ -71,6 +79,8 @@ internal sealed class FlightMix
         rate = outputRate;
         nearWall = new float[(int)(rate*.0673f)];
         farWall = new float[(int)(rate*.0917f)];
+        ceiling = new float[(int)(rate*.0377f)];
+        rear = new float[(int)(rate*.0511f)];
         using (var reader = new BinaryReader(new MemoryStream(bytes)))
         {
             ratio = (float)reader.ReadInt32() / rate;
@@ -95,21 +105,9 @@ internal sealed class FlightMix
                 for (int j = 0; j < m.Starts.Length; j++) m.Starts[j] = reader.ReadSingle();
                 // Sector themes, three boss phases, victory and defeat.
                 m.Parts = new Phrase[m.Starts.Length + 5];
-                for (int j = 0; j < m.Parts.Length; j++)
-                {
-                    var p = m.Parts[j] = new Phrase();
-                    p.Duration = reader.ReadSingle();
-                    p.Notes = new Note[reader.ReadInt32()];
-                    for (int k = 0; k < p.Notes.Length; k++)
-                    {
-                        p.Notes[k] = new Note {
-                            Clip = reader.ReadInt32(), At = reader.ReadSingle(), Speed = reader.ReadSingle(),
-                            Left = reader.ReadSingle(), Right = reader.ReadSingle(),
-                            Hold = reader.ReadSingle(), Release = reader.ReadSingle()
-                        };
-                    }
-                }
+                for (int j = 0; j < m.Parts.Length; j++) m.Parts[j]=ReadPhrase(reader);
             }
+            for(int j=0;j<stations.Parts.Length;j++) stations.Parts[j]=ReadPhrase(reader);
             if (reader.BaseStream.Position != bytes.Length) throw new InvalidDataException("FlightBank size");
         }
         engine = sounds["engine"];
@@ -132,12 +130,46 @@ internal sealed class FlightMix
         horn = sounds["horn"];
         cello = sounds["cello"];
         spiccato = sounds["spiccato"];
+        callSign = sounds["signal"];
+    }
+
+    static Phrase ReadPhrase(BinaryReader reader)
+    {
+        var p = new Phrase {Duration=reader.ReadSingle(),Notes=new Note[reader.ReadInt32()]};
+        for(int k=0;k<p.Notes.Length;k++)
+        {
+            p.Notes[k] = new Note {
+                Clip = reader.ReadInt32(), At = reader.ReadSingle(), Speed = reader.ReadSingle(),
+                Left = reader.ReadSingle(), Right = reader.ReadSingle(),
+                Hold = reader.ReadSingle(), Release = reader.ReadSingle()
+            };
+        }
+        return p;
+    }
+
+    public void Opening() => Begin(0,false);
+
+    public void Menu(int location)
+    {
+        location = Math.Max(0, Math.Min(location, stations.Parts.Length-1));
+        if(station==location) {preview=true;paused=false;return;}
+        Begin(location,true);
     }
 
     public void Select(int id,bool musicOnly=false)
     {
-        preview = musicOnly;
         selected = Math.Max(0, Math.Min(id - 1, missions.Length - 1));
+        Begin(-1,musicOnly);
+    }
+
+    void Begin(int location,bool musicOnly)
+    {
+        station = location;
+        preview = musicOnly;
+        radio = false;
+        Volatile.Write(ref dispatch,0);
+        listener = 0;
+        report = variant = 0;
         time = 0;
         phase = cue = endCue = 0;
         bossAt = sector = -1;
@@ -151,6 +183,15 @@ internal sealed class FlightMix
     }
 
     public void Pause(bool value) => paused = value;
+    public void Radio(bool active) => radio = active;
+    // The most recent call sign has its own voice, separate from the
+    // effects queue and its warning cooldowns. Publish in one atomic write.
+    public void Dispatch(int sender,float level)
+    {
+        if(paused || preview || !(level>0) || (uint)sender>2) return;
+        int volume=(int)(Math.Min(1f,level)*65535+.5f);
+        Volatile.Write(ref dispatch,(volume<<2)|sender);
+    }
     public void Music(bool value) => muted = !value;
     public void Levels(float music, float effects)
     {
@@ -204,6 +245,7 @@ internal sealed class FlightMix
 
     public void Flight(int hp, float x, float auxiliary, string weapon, string route, int segment)
     {
+        listener=x;
         damaged = hp > 0 && hp <= 2;
         if (auxiliary > previousAuxiliary)
             Play(weapon == "r" ? "rocket" : weapon == "c" ? "cannon" : "spread",0,x);
@@ -230,7 +272,7 @@ internal sealed class FlightMix
         if (id == lastPass || time < nextPass || dy <= -75 || dy >= 15 || Math.Abs(dx) >= 164) return false;
         lastPass = id;
         nextPass = time+.85f;
-        Play("pass",0,dx);
+        Play("pass",0,dx+listener);
         return true;
     }
 
@@ -243,7 +285,7 @@ internal sealed class FlightMix
             case "win": endCue = 1; return;
             case "lose": endCue = 2; return;
             case "boss": type = "signal"; gain = .33f; speed = .794f; break;
-            case "fire": gain = .18f; gap = .055f; break;
+            case "fire": gain = .22f; gap = .055f; break;
             case "jet": type = "flame"; gain = .49f; speed = .5612f; break;
             case "hit": gain = .15f; gap = .055f; break;
             case "salvo":
@@ -251,7 +293,8 @@ internal sealed class FlightMix
                 gain = .15f; gap = .21f; break;
             case "lock": type = "siege"; gain = .27f; break;
             case "sight": case "sweep": case "signal": gain = .29f; break;
-            case "tracer": case "burst": case "shell": case "flak": gain = .16f; gap = .16f; break;
+            case "tracer": case "burst": gain = .19f; gap = .08f; break;
+            case "shell": case "flak": gain = .32f; gap = .16f; break;
             case "laser": gain = .32f; gap = .4f; break;
             case "rocket": gain = .37f; break;
             case "cannon": gain = .44f; speed = .891f; break;
@@ -259,7 +302,7 @@ internal sealed class FlightMix
             case "whistle": gain = .16f; break;
             case "harbor": type = "whistle"; gain = .22f; speed = .472f; break;
             case "runway": type = "pass"; gain = .32f; speed = .841f; break;
-            case "pass": gain = .24f; gap = .85f; break;
+            case "pass": gain = .34f; gap = .85f; break;
             case "crash": type = missions[selected].Wash > 0 ? "splash" : "explode"; break;
             case "explode": gain = .6f; speed = Math.Max(.75f, 1.12f - .003f * size); gap = .073f; break;
             case "chain": gap = .12f; gain = .58f; break;
@@ -269,7 +312,14 @@ internal sealed class FlightMix
         }
         if (!sounds.TryGetValue(type, out int clip) || time < cooldown[clip]) return;
         cooldown[clip] = time + gap;
-        float pan = Math.Min(.86f, Math.Max(-.86f, x / 812f));
+        bool impact = type=="explode" || type=="chain" || type=="blast" || type=="splash";
+        if(impact || type=="hit" || type=="fire" || type=="cannon" || type=="shell" || type=="burst")
+            speed *= 1 + ((++report*5)%13-6)*(impact?.013f:.006f);
+        float delta = x-listener;
+        float pan = type=="pass" ? delta/182 : (x*.43f+delta*.57f)/705;
+        pan = Math.Min(.86f, Math.Max(-.86f,pan));
+        if(impact || type=="shell" || type=="burst" || type=="flak")
+            gain *= 1f/(1+.00000052f*delta*delta);
         int next = (write + 1) % effects.Length;
         if (next == read) return;
         effects[write] = new Note {
@@ -280,10 +330,10 @@ internal sealed class FlightMix
         write = next;
     }
 
-    void Start(Note n, int delay, bool score)
+    void Start(Note n, int delay, bool score, bool call=false)
     {
-        int first = score ? 0 : 28;
-        int limit = score ? 28 : voices.Length;
+        int first = call ? radioSlot : score ? 0 : 28;
+        int limit = score ? 28 : radioSlot;
         int slot = first;
         for (int i = first; i < limit; i++)
         {
@@ -406,13 +456,21 @@ internal sealed class FlightMix
         if (channels < 2) return;
         for (int k=0;k<data.Length;k+=channels)
         {
+            // Diffuse the direct signal in a pair of all-pass delays before
+            // the long reflections. The dry signal retains its transients.
             float a=nearWall[nearIndex], b=farWall[farIndex];
-            nearWall[nearIndex]=data[k]+.39f*(a+b);
-            farWall[farIndex]=data[k+1]+.39f*(b-a);
-            data[k]+=b*send;
-            data[k+1]+=a*send;
+            float earlyLeft=ceiling[ceilingIndex]-.54f*data[k];
+            float earlyRight=rear[rearIndex]-.54f*data[k+1];
+            ceiling[ceilingIndex]=data[k]+.54f*earlyLeft;
+            rear[rearIndex]=data[k+1]+.54f*earlyRight;
+            nearWall[nearIndex]=earlyLeft+.445f*(a+b);
+            farWall[farIndex]=earlyRight+.445f*(b-a);
+            data[k]+=(b+.42f*earlyRight)*send;
+            data[k+1]+=(a+.42f*earlyLeft)*send;
             if (++nearIndex==nearWall.Length) nearIndex=0;
             if (++farIndex==farWall.Length) farIndex=0;
+            if (++ceilingIndex==ceiling.Length) ceilingIndex=0;
+            if (++rearIndex==rear.Length) rearIndex=0;
         }
     }
 
@@ -420,22 +478,32 @@ internal sealed class FlightMix
     public void Render(float[] data, int channels)
     {
         Array.Clear(data, 0, data.Length);
-        if (paused || revision == 0) return;
+        if (paused || revision == 0 || data.Length==0)
+        {
+            lastLeft = lastRight = 0;
+            return;
+        }
         int rev = revision;
+        bool bridge = false;
         if (currentRevision != rev)
         {
             Array.Clear(voices, 0, voices.Length);
             Array.Clear(nearWall,0,nearWall.Length);
             Array.Clear(farWall,0,farWall.Length);
-            nearIndex=farIndex=0;
-            track = missions[selected];
+            Array.Clear(ceiling,0,ceiling.Length);
+            Array.Clear(rear,0,rear.Length);
+            nearIndex=farIndex=ceilingIndex=rearIndex=0;
+            var nextTrack = station>=0 ? stations : missions[selected];
+            bridge = track!=null && (track==stations || nextTrack==stations);
+            track = nextTrack;
             currentPart = -1;
             currentRevision = rev;
-            level = misfireGain = tension = clearance = musicGain = 0;
+            level = misfireGain = tension = clearance = musicGain = dialogue = 0;
             pickup = 0;
         }
-        int ending = endCue;
-        int part = ending == 0 ? Math.Min(cue, track.Parts.Length-3) : track.Parts.Length-3+ending;
+        int ending = track==stations ? 0 : endCue;
+        int part = track==stations ? Math.Max(0,station) :
+            ending == 0 ? Math.Min(cue, track.Parts.Length-3) : track.Parts.Length-3+ending;
         Schedule(data.Length / channels, part, ending != 0);
         int stop = write;
         while (read != stop)
@@ -443,14 +511,25 @@ internal sealed class FlightMix
             Start(effects[read],0,false);
             read = (read+1)%effects.Length;
         }
+        if(Volatile.Read(ref dispatch)!=0)
+        {
+            int call=Interlocked.Exchange(ref dispatch,0);
+            int sender=call&3;
+            float gain=(call>>2)*(.23f/65535);
+            float pan=sender==1 ? -.14f : sender==2 ? .14f : 0;
+            if(gain>0 && !preview)
+                Start(new Note{Clip=callSign,Speed=sender==0?.67f:sender==1?1.24f:1.49f,
+                    Left=gain*(1-pan),Right=gain*(1+pan),Hold=.16f,Release=.085f},0,false,true);
+        }
         bank += (roll-bank) * .23f;
         float fx = preview ? 0 : effectsVolume;
         bool signal = ending==0 && warning;
         float seconds = (float)data.Length/(channels*rate);
         clearance += ((signal ? .34f : 0)-clearance)*Math.Min(1,seconds/(signal ? .04f : .32f));
+        dialogue += ((radio ? .42f : 0)-dialogue)*Math.Min(1,seconds/(radio ? .038f : .38f));
         bool rest = ending==0 && part<track.Starts.Length && approach<=.15f;
         float prior = musicGain;
-        musicGain += ((muted || rest ? 0 : .93f-clearance)-musicGain)*Math.Min(1,seconds/.043f);
+        musicGain += ((muted || rest ? 0 : .93f-Math.Max(dialogue,clearance))-musicGain)*Math.Min(1,seconds/.043f);
         float step = data.Length>0 ? (musicGain-prior)*musicVolume*channels/data.Length : 0;
         float score = prior * musicVolume;
         for (int i = 0; i < voices.Length; i++)
@@ -458,14 +537,14 @@ internal sealed class FlightMix
             if (i==28)
             {
                 float tail=ending==0 ? 1 : Math.Max(0,Math.Min(1,(track.Parts[part].Duration-(float)clock/rate)*6));
-                Hall(data,channels,muted || musicVolume==0 ? 0 : .26f*musicGain*tail);
+                Hall(data,channels,muted || musicVolume==0 ? 0 : (track==stations?.38f:.28f)*musicGain*tail);
             }
             ref var v = ref voices[i];
             if (v.Remaining <= 0) continue;
             int begin = v.Delay * channels;
             v.Delay = 0;
             float delta = i < 28 ? step : 0;
-            float gain = i < 28 ? score+delta*(begin/channels) : fx;
+            float gain = i < 28 ? score+delta*(begin/channels) : i==radioSlot ? 1 : fx;
             for (int k = begin; k < data.Length && v.Remaining > 0; k+=channels)
             {
                 int j = (int)v.Cursor;
@@ -482,6 +561,7 @@ internal sealed class FlightMix
         }
         if (ending == 0 && !preview)
         {
+            fx *= 1-dialogue;
             Loop(data,channels,0,engine,.114f*fx,1+bank*.17f);
             Loop(data,channels,1,throttle,(.055f+bank*.058f)*fx,1+bank*.17f);
             Loop(data,channels,2,wind,(track.Wind+bank*.075f)*fx,1);
@@ -496,5 +576,21 @@ internal sealed class FlightMix
             float x = data[i]*level;
             data[i] = x / (1f + .54f*x*x);
         }
+        // Join the outgoing waveform to a fresh cue over up to 4 ms.
+        // An explicit mute or pause must never bring old samples back.
+        if(bridge && !muted && musicVolume>0)
+        {
+            int frames=Math.Min(rate/250,data.Length/channels);
+            for(int i=0;i<frames;i++)
+            {
+                float u=(float)i/frames;
+                float fade=u*u*(3-2*u);
+                int j=i*channels;
+                data[j]=lastLeft+(data[j]-lastLeft)*fade;
+                if(channels>1)data[j+1]=lastRight+(data[j+1]-lastRight)*fade;
+            }
+        }
+        lastLeft=data[data.Length-channels];
+        lastRight=channels>1 ? data[data.Length-channels+1] : lastLeft;
     }
 }

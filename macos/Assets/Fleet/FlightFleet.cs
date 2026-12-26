@@ -12,7 +12,7 @@ public sealed class FlightFleet : MonoBehaviour
     public int parent;
     public Vector3 position, scale;
     public Quaternion rotation;
-    public Mesh mesh;
+    public Mesh mesh, chapel;
     public Material skin;
   }
 
@@ -67,15 +67,33 @@ public sealed class FlightFleet : MonoBehaviour
   }
 
   // See Tools/fleet/export.mjs for the 36-byte interleaved vertex layout.
+  static Mesh BuildMesh(string name,byte[] vertices,int[] triangles)
+  {
+    var mesh = new Mesh { name = name };
+    mesh.SetVertexBufferParams(vertices.Length / 36,
+      new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+      new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
+      new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+      new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
+    mesh.SetVertexBufferData(vertices, 0, 0, vertices.Length);
+    mesh.triangles = triangles;
+    mesh.UploadMeshData(true);
+    return mesh;
+  }
+
   Part[] Load(string key)
   {
     if (catalog.TryGetValue(key, out var known)) return known;
     if (!alloy) alloy = Resources.Load<Shader>("Airframes/Alloy");
-    var asset = Resources.Load<TextAsset>("Airframes/" + key);
+    // The fixed site uses the launcher's material slots and hierarchy only.
+    // Replace all three vehicle meshes before creating any GPU resources.
+    string source=key=="roofRocket"?"launcher":key;
+    var asset = Resources.Load<TextAsset>("Airframes/" + source);
     if (!asset || !alloy) throw new InvalidDataException("Missing flight resources for " + key);
     using (var r = new BinaryReader(new MemoryStream(asset.bytes)))
     {
       var parts = new Part[r.ReadInt32()];
+      Part gunners = null, roof = null;
       for (int i = 0; i < parts.Length; i++)
       {
         var p = parts[i] = new Part();
@@ -93,20 +111,31 @@ public sealed class FlightFleet : MonoBehaviour
         var triangles = new int[indices];
         for (int k = 0; k < indices; k++) triangles[k] = r.ReadUInt16();
         float radius = p.name == "propeller" ? RotorSweep(ref vertices, ref triangles) : 0;
-        var mesh = p.mesh = new Mesh { name = key + "/" + p.name };
-        mesh.SetVertexBufferParams(vertices.Length / 36,
-          new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-          new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
-          new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
-          new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
-        mesh.SetVertexBufferData(vertices, 0, 0, vertices.Length);
-        mesh.triangles = triangles;
-        mesh.UploadMeshData(true);
+        if (key=="roofRocket" && p.name=="rack") p.name="turret";
+        if (key=="roofRocket" && p.name=="missile") p.name="loadedRocket";
+        if (p.name == "body" && GunDetail.Emplacement(key,ref vertices,ref triangles,out var lid,out var lidFaces))
+          roof=new Part { name="roofCover",parent=i,scale=Vector3.one,rotation=Quaternion.identity,
+            mesh=BuildMesh(key+"/roofCover",lid,lidFaces) };
+        if (p.name == "turret" && GunDetail.Crew(key,vertices,ref triangles,out var people,out var faces))
+          gunners = new Part { name = "gunners", parent = i, scale = Vector3.one, rotation = Quaternion.identity,
+            mesh = BuildMesh(key + "/gunners",people,faces) };
+        if (p.name=="turret" || p.name=="loadedRocket")
+          GunDetail.Weapon(key,p.name,ref p.position,ref vertices,ref triangles);
+        var mesh = p.mesh = BuildMesh(key + "/" + p.name,vertices,triangles);
+        if(key=="burner" && p.name=="body"){
+          GunDetail.Chapel(out var stone,out var walls,out var tiles,out var gable);
+          p.chapel=BuildMesh("chapel/body",stone,walls);
+          roof.chapel=BuildMesh("chapel/roofCover",tiles,gable);
+        }
 
         var mat = p.skin = new Material(alloy) { name = mesh.name };
         if (mapped)
         {
-          var paint = Resources.Load<Texture2D>("Airframes/" + key + "-skin");
+          // New airframes bake their livery into the vertices and share the
+          // existing neutral panel and rivet sheet, including its mip levels.
+          bool fittings = key=="diver" || key=="rangefinder" || key=="cutter" ||
+                          key=="minelayer" || key=="ambush" || key=="buoy";
+          var paint = Resources.Load<Texture2D>("Airframes/" + (fittings?"fighter":source) + "-skin");
           if (!paint) throw new InvalidDataException("Missing aircraft finish " + key);
           paint.wrapMode = TextureWrapMode.Clamp;
           paint.anisoLevel = 4;
@@ -122,6 +151,19 @@ public sealed class FlightFleet : MonoBehaviour
           mat.SetInt("_Dst", (int)BlendMode.OneMinusSrcAlpha);
           mat.SetInt("_DepthWrite", 0);
           mat.renderQueue = (int)RenderQueue.Transparent;
+        }
+      }
+      if (gunners != null || roof != null)
+      {
+        int next=parts.Length;
+        System.Array.Resize(ref parts,next+(gunners!=null?1:0)+(roof!=null?1:0));
+        if(gunners!=null){
+          gunners.skin=parts[gunners.parent].skin;
+          parts[next++]=gunners;
+        }
+        if(roof!=null){
+          roof.skin=parts[roof.parent].skin;
+          parts[next]=roof;
         }
       }
       catalog.Add(key, parts);
@@ -146,7 +188,9 @@ public sealed class FlightFleet : MonoBehaviour
       joint.localRotation = p.rotation;
       joint.localScale = p.scale;
       if (!p.mesh) continue;
-      child.AddComponent<MeshFilter>().sharedMesh = p.mesh;
+      var filter=child.AddComponent<MeshFilter>();
+      filter.sharedMesh=p.mesh;
+      if(p.chapel)pose.RegisterChapel(p.name,filter,p.mesh,p.chapel);
       var surface = child.AddComponent<MeshRenderer>();
       surface.sharedMaterial = p.skin;
       surface.lightProbeUsage = LightProbeUsage.Off;
@@ -169,6 +213,8 @@ public sealed class FlightFleet : MonoBehaviour
     float tone=0, Actor boss=default, Cue[] impacts=null)
   {
     var pose = obj.GetComponent<FlightPose>();
+    if (pose.turret) pose.Recoil(boss,time,impacts);
+    if (pose.payload || pose.signal || pose.netL) pose.Deploy(boss,time);
     foreach (var prop in pose.props)
     {
       float angle = InHangar ? (prop.localPosition.x > 0 ? -.34f : .31f) : time * 43f;
@@ -221,6 +267,16 @@ public sealed class FlightFleet : MonoBehaviour
       }
       foreach (var surface in pose.surfaces) surface.SetPropertyBlock(hit || tone!=0 ? pulse : null);
     }
+    if (pose.signal)
+    {
+      float charge = Mathf.Clamp01(boss.charge);
+      float glow = pose.reflector ? .08f+charge*charge :
+        charge*(.64f+.49f*Mathf.Sin(18*charge+24*charge*charge));
+      pulse.Clear();
+      pulse.SetFloat(flashId,glow+(hit?.28f:0));
+      pulse.SetFloat(toneId,tone);
+      pose.signal.SetPropertyBlock(pulse);
+    }
     if (pose.trace)
     {
       pose.hull.localPosition = Vector3.down * (25 * dive);
@@ -234,10 +290,54 @@ public sealed class FlightFleet : MonoBehaviour
     }
   }
 
+  // A twin battery cannot fire within 95 units of the pilot. The projected
+  // midpoint must be closer than 89, leaving room for BOTH 5.5-unit offsets.
+  static float MuzzleRange(Actor car,Pilot pilot)
+  {
+    float x=car.x+57.75f*Mathf.Sin(car.aimAngle)-pilot.x;
+    float y=car.y+(57.75f*Mathf.Cos(car.aimAngle)-4)*.8660254f-14.15f-pilot.y;
+    return Mathf.Sqrt(x*x+y*y);
+  }
+
+  public void SeparateGuns(FlightFrame frame,Dictionary<int,GameObject> active)
+  {
+    Actor first=default,second=default;
+    Transform a=null,b=null;
+    foreach(var unit in frame.units){
+      if(unit.model!="railGun"||!active.TryGetValue(unit.id,out var obj))continue;
+      var cradle=obj.GetComponent<FlightPose>().cradle;
+      if(!cradle)continue;
+      if(!a){first=unit;a=cradle;}
+      else {second=unit;b=cradle;break;}
+    }
+    if(!a)return;
+    // Always return a surviving car or a reused joint to its firing pose.
+    float elevation=0;
+    if(b){
+      float spacing=second.x-first.x;
+      float reach=(Mathf.Sin(first.aimAngle)-Mathf.Sin(second.aimAngle))*Mathf.Sign(spacing)*57.75f;
+      float risk=reach+40-Mathf.Abs(spacing);
+      if(risk>0){
+        float range=Mathf.Max(MuzzleRange(first,frame.player),MuzzleRange(second,frame.player));
+        elevation=Mathf.SmoothStep(0,56,risk/21)*Mathf.SmoothStep(0,1,(89-range)/16);
+        if(elevation>0)foreach(var cue in frame.events)
+          if(cue.type=="salvo"&&(cue.source==first.id||cue.source==second.id)){elevation=0;break;}
+      }
+    }
+    var rotation=Quaternion.AngleAxis(elevation,Vector3.right);
+    a.localRotation=rotation;
+    if(b)b.localRotation=rotation;
+  }
+
   void OnDestroy()
   {
     foreach (var parts in catalog.Values)
       foreach (var p in parts)
-        if (p.mesh) { Destroy(p.mesh); Destroy(p.skin); }
+        if (p.mesh)
+        {
+          Destroy(p.mesh);
+          if(p.chapel)Destroy(p.chapel);
+          if (p.parent < 0 || p.skin != parts[p.parent].skin) Destroy(p.skin);
+        }
   }
 }

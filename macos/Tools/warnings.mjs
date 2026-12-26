@@ -1,14 +1,41 @@
+import { activePorts,counterAim } from './nativeRules/assault.mjs'
+import { specialWarning } from './nativeRules/interdiction.mjs'
+
 // Keep the simulation's infinite lane radii and live unit references out of JSON.
 export function warnings(g) {
   const marks=[]
   const {lock,tactic:t,time}=g
-  if(!lock && !t) return marks
+  const fuse=g.assault&&g.nextFlak>time&&g.shots.find(s=>s.fuse)
+  if(!lock && !t && !g.counter && !g.interdiction && !fuse) return marks
   let progress=0,opacity=1
   function add(kind,x,y,rx,ry) {
     if(opacity>0 && Number.isFinite(x) && Number.isFinite(y) &&
       Number.isFinite(rx) && Number.isFinite(ry) && Number.isFinite(progress)) {
       marks.push({kind,x,y,rx,ry,progress,opacity})
     }
+  }
+  if(fuse) {
+    progress=fuse.age/fuse.fuse
+    add('fuse',fuse.aimX,fuse.aimY,fuse.radius,fuse.radius)
+    progress=0
+  }
+  if(g.interdiction) {
+    progress=g.interdiction.source.signal
+    specialWarning(g.interdiction,add)
+    progress=0
+  }
+  if(g.counter) {
+    const c=g.counter
+    progress=Math.min(1,Math.max(0,1-(c.next-time)/c.delay))
+    let lastX
+    for(const side of activePorts(g)) {
+      const x=c.boss.x+side*c.span,y=c.boss.y+c.rise
+      const aim=counterAim(g,side)
+      add('ray',x,y,aim-x,c.y-y)
+      if(aim!==lastX) add('lock',aim,c.y,26,26)
+      lastX=aim
+    }
+    progress=0
   }
   if(lock?.source) {
     progress=Math.min(1,Math.max(0,(time-lock.start)/lock.delay))
@@ -26,7 +53,8 @@ export function warnings(g) {
   if(t.fired) opacity=Math.min(1,1+remaining/.31)
   if(t.source && !t.fired) {
     const r=t.source.kind==='bomber'?53:34
-    add(t.kind==='cache'?'cache':t.other?'fuel':'source',t.source.x,t.source.y,r,r)
+    add(t.kind==='cache'&&!t.supply?'cache':t.other?'fuel':'source',t.source.x,t.source.y,r,r)
+    if(t.supply) add('cache',t.supply.x,t.supply.y,53,53)
     if(t.other) add('radio',t.other.x,t.other.y,34,34)
   }
   for(const a of t.zones || []) {

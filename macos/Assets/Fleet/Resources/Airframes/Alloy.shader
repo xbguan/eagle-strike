@@ -94,8 +94,16 @@ Shader "EagleStrike/AirframeAlloy"
           half width = saturate(-direction.z * 4.0h) * fade.x * fade.y;
           half2 bars = abs(frac((wall - float2(0, 20.5)) / float2(24, 6.7)) - .5);
           half panes = saturate((.45h - bars.x) * 10) * saturate((.49h - bars.y) * 12);
+          // Brushed alloy picks up broad mullions. Only the canopy shows
+          // the four separate panes inside each bay of the north wall.
+          half window = abs(frac((wall.x - 2.59) / 4.72) - .5);
+          half divider = smoothstep(.39h,.49h,window) * glass;
+          half glazing = panes * (1.0h - .63h * divider);
+          half metal = lerp(.62h,.29h + .62h * glazing,finish * finish);
           half3 floorLight = lerp(half3(.095,.08,.065), half3(.095,.15,.21), saturate(.5h + ray.y));
-          return floorLight + width * lerp(.62h, .22h + panes, glass) * half3(.71,.9,1.04);
+          half strip = saturate(1.0h - abs(wall.y-25.5) * .45h) * saturate((.35h-bars.x)*15);
+          half3 workLight = half3(.53,.32,.13) * strip * width;
+          return floorLight + workLight + width * lerp(metal,.22h + glazing,glass) * half3(.71,.9,1.04);
         }
         half horizon = saturate(1.0h - abs(ray.y - .045h) * 6.5h);
         half3 sky = lerp(half3(.12,.09,.065), half3(.31,.54,.79), saturate(.43h + ray.y * 1.8h));

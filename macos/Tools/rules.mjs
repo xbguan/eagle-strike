@@ -3,14 +3,15 @@ import {debrief} from './debrief.mjs'
 import { visualBank } from './nativeRules/motion.mjs'
 import { warnings } from './warnings.mjs'
 import { soundtrack } from './nativeRules/soundtrack.mjs'
-import { createGame,createSurvival,step,flightDelta,inBlastZone,attackTarget,fortressScale,unitModel } from './nativeRules/combat.mjs'
+import { createGame,createSurvival,step,flightDelta,inBlastZone,attackTarget,fortressScale,unitModel,enableAssault,skipToBoss } from './nativeRules/combat.mjs'
 import { chapters,missions,sectorAt,flightAccess,nextMission,sideMission,sideTask,pilotOrder,recordVictory,awardSortie,ratings,dailyFlight,ordnance,objectiveMet } from './nativeRules/campaign.mjs'
 import { readHangar,fleet,equipment,modules,prices,paints,upgrade,upgradeSupport,supports,supportPrices,settle,rescue,trialEquipment } from './nativeRules/hangar.mjs'
 import { tacticLabel,objectiveStatus,clearApproach,withSweeps } from './nativeRules/tactics.mjs'
 
-const modes=['training','standard','veteran']
+const modes=['training','standard','veteran','ace']
 let book,hangar,g,mode,records,preview
 function use(index){
+  if(!Number.isInteger(index)||!modes[index])index=1
   mode=modes[index] || 'standard'
   book.mode=index
   records=book[mode]??={}
@@ -34,6 +35,7 @@ export function load(raw){
   return menu()
 }
 export function save(){return JSON.stringify(book)}
+export function pauseReport(){return JSON.stringify(debrief(g,hangar))}
 function menu(){
   const id=preview,plane=equipment(hangar,id)
   const resume=missions[book.checkpoints[mode]-1]
@@ -41,8 +43,11 @@ function menu(){
   const mount=supports.find(s=>s.id===hangar.mounted[id])
   const jobs=missions.map(m=>{
     const branch=sideMission(m,mode),pilot=pilotOrder(m,mode)
+    const honours=records[m.id]?.honours
     return {
     chapter:m.chapter,score:records[m.id]?.score||0,seconds:records[m.id]?.seconds||0,
+    operation:m.operation,gambit:m.gambit,tactic:m.intel,
+    medals:honours?.medals || 0,chain:honours?.chain || 0,valor:honours?.valor || 0,
     sideDuration:branch.duration,sideOrder:branch.order,sideTitle:branch.title,
     sideRoute:branch.sectors.join('   ›   '),sideMarks:branch.encounters.map(([at])=>at/branch.duration),
     armed:branch.assignment.kind==='solo'&&!!mount,track:soundtrack[m.id-1].title,
@@ -86,6 +91,7 @@ export function change(action,n){
   return menu()
 }
 export function start(id,route,width){
+  if(!Number.isInteger(route)||route<0||route>5)throw Error('Invalid route')
   const survival=route===2,trial=route===3,daily=dailyFlight()
   const m=missions[(survival?1:trial?daily.id:id)-1]
   const mission=route===1?sideMission(m,mode):m
@@ -94,10 +100,12 @@ export function start(id,route,width){
   const plane=trial?trialEquipment(hangar,daily.day):equipment(hangar)
   if(mission.side&&mission.assignment.kind==='solo')plane.support=''
   g=survival?createSurvival(width,plane):createGame(width,mission.id,plane,mode,mission)
-  g.practice=!survival&&(trial||access==='practice')
+  g.practice=!survival&&(trial||access==='practice'||route===5)
+  if(route===5)skipToBoss(g)
+  else if(!g.practice&&!survival&&!mission.side&&(route===4||mode==='ace'))enableAssault(g)
   g.daily=daily
   g.trial=trial
-  if(!route&&!g.practice)book.checkpoints[mode]=m.id
+  if((!route||route===4)&&!g.practice)book.checkpoints[mode]=m.id
   return frame()
 }
 function finish(){
@@ -105,7 +113,18 @@ function finish(){
   else settle(hangar,g)
   if(g.status==='won'){
     awardSortie(hangar,g,g.daily)
+    const previous=records[g.mission.id]?.honours
     recordVictory(records,g)
+    if(!g.practice&&!g.mission.side&&!g.survival){
+      const flags=[g.hits===0,g.spent===0,g.disabled>=2,g.precision>=2,g.graze>=5,g.assault&&!g.rescued]
+      const medals=flags.reduce((mask,earned,i)=>earned?mask|(1<<i):mask,0)
+      g.newMedals=medals&~(previous?.medals||0)
+      records[g.mission.id].honours={
+        medals:medals|(previous?.medals||0),
+        chain:Math.max(previous?.chain||0,g.bestChain||0),
+        valor:Math.max(previous?.valor||0,g.valor||0)
+      }
+    }
     if(!g.practice&&!g.mission.side)book.checkpoints[mode]=nextMission(records).id
   }
 }
@@ -123,7 +142,19 @@ export function tick(dt,x,y,bomb,axisX,axisY,mouse){
     visualBank(g.player,dt)
     for(const e of g.events){
       if(e.type==='blast'||e.type==='crash')e.ground=onLand(g.mission,e.x,e.y,g.distance)
-      if(e.type==='crash')e.kind=e.size===44?'bomber':'fighter'
+      if(e.type==='salvo'&&(e.kind==='boat'||e.kind==='fort')&&e.source){
+        const unit=g.enemies.find(u=>u.id===e.source)
+        if(unit?.role==='cutter'){
+          const yaw=unit.aimAngle??unit.angle
+          e.x=unit.x+14*(Math.sin(unit.angle)+Math.sin(yaw))
+          e.y=unit.y+12.12436*(Math.cos(unit.angle)+Math.cos(yaw))-6
+        }else if(unit?.role==='convoy'&&unit.firedSide!=null){
+          // Only the flash follows the final pose after multiple physics steps.
+          const s=Math.sin(unit.aimAngle),c=Math.cos(unit.aimAngle)
+          e.x=unit.x+57.75*s+unit.firedSide*c
+          e.y=unit.y+(57.75*c-unit.firedSide*s-4)*Math.sqrt(.75)-14.15
+        }
+      }
     }
     if(g.status!=='playing')finish()
   }
@@ -136,22 +167,27 @@ function actor(e){
   const model=boss?bosses[e.bossType]||e.bossType:e.kind==='escort'?'player':unitModel(e)
   // Match the raised bridge deck in the valley, including survival laps.
   const ground=g.mission.id===1&&e.D%10240===3990?29:25
-  const altitude=boss?(['ship','carrier'].includes(e.bossType)?2:['plane','wing','airship','disc'].includes(e.bossType)?141:25):e.kind==='boat'?1:e.D!=null?ground:e.kind==='escort'?113:128
+  const altitude=boss?(['ship','carrier'].includes(e.bossType)?2:['plane','wing','airship','disc'].includes(e.bossType)?141:25):e.kind==='boat'?1:e.D!=null?ground:e.kind==='escort'?113:128-58*(e.plunge||0)
   const dy=g.player.y-e.y
   let charge,aim
   if(boss&&e.y>35)charge=1-e.cooldown/(.52*g.bossCadence)
   else if(e.pods&&e.y>35&&dy>95){
     charge=1-e.cooldown/(.48*g.cadence)
     if(charge>0)aim=attackTarget(g,e)
-  }else if(model==='launcher'){
+  }else if(e.variant==='launcher'&&!e.roofBroken){
     if(g.lock?.source===e)charge=(g.time-g.lock.start)/g.lock.delay
   }else if(e.D!=null&&e.kind!=='depot'&&g.time>=g.suppressedUntil&&e.cooldown>0&&
            (dy>95||g.pressure>=.27&&dy< -185&&e.y<735))charge=1-e.cooldown/(.38*g.cadence)
-  return {id:e.id,model,kind:e.kind,
+  if(e.signal){
+    charge=e.signal
+    aim={x:e.markX,y:e.markY}
+  }
+  return {id:e.id,model,kind:e.kind,plunge:e.plunge,chapel:model==='burner'&&g.mission.id===17,
     bank:e.slot!=null && (e.kind!=='fighter'||e.variant==='rotor') && e.fall==null?-.3*e.angle:undefined,
     jet:e.jet||undefined,
-    charge:charge>0?Math.min(1,charge):0,aimX:aim?.x,aimY:aim?.y,cargo:!!e.cargo,
-    arming:model==='launcher'&&!e.volley&&g.time>=g.suppressedUntil,
+    charge:!e.roofBroken&&charge>0?Math.min(1,charge):0,aimX:aim?.x,aimY:aim?.y,cargo:!!e.cargo,
+    roofBroken:!!e.roofBroken,suppressed:!!e.roofBroken||e.D!=null&&g.time<g.suppressedUntil,
+    arming:e.variant==='launcher'&&!e.roofBroken&&(!e.volley||e.role==='roofRocket'&&!e.fired)&&g.time>=g.suppressedUntil,
     span:rack?rack[1].offset*(boss?fortressScale(g.width):1):0,port:rack?.[0].hp,starboard:rack?.[1].hp,
     capacity:rack?.[0].maxHp,pulseSide:e.pulseSide,missiles:boss&&(e.bossType==='airship'||g.mission.id===21)&&e.volley%2===1,
     aimAngle:e.aimAngle??e.angle,driveSpeed:e.driveSpeed||0,sortieAge:e.flight?e.age:0,
@@ -160,7 +196,7 @@ function actor(e){
 }
 // The Metal player reads the active prefix synchronously, before the next step.
 // Unrecognised types or larger waves take the complete JSON route.
-const tags=['','r','c','shell','flak','heavy','missile','lock','tracer','burst','sweep','follow','arc','wing','tail','m','b','p','s','l','f','a','g','h','w','v','t','d','x','u','z']
+const tags=['','r','c','shell','flak','heavy','missile','lock','tracer','burst','sweep','follow','arc','wing','tail','m','b','p','s','l','f','a','g','h','w','v','t','d','x','u','z','fuse']
 let projectiles
 export function shotBuffer(){
   return projectiles??=new Float32Array(1024*10)
@@ -197,7 +233,9 @@ function frame(advance=0){
     p.power>0?ordnance[p.weapon]+'  '+Math.ceil(p.power)+'s':g.pickups.some(item=>item.kind==='power')?'拾取蓝色武器箱':''
   const progress=b?b.hp/b.maxHp:s?(g.time-s.start)/(s.until-s.start):g.time/m.duration
   const packed=writeShots(g.shots)
-  return JSON.stringify({advance,debrief:debrief(g,hangar),status:g.status,time:g.time,score:g.score,kills:g.kills,distance:g.distance,player:p,units,warnings:warnings(g),events:g.events,
+  return JSON.stringify({advance,debrief:g.status==='playing'?undefined:debrief(g,hangar),status:g.status,time:g.time,score:g.score,kills:g.kills,distance:g.distance,player:p,units,warnings:warnings(g),events:g.events,
+    chain:g.chain||0,bestChain:g.bestChain||0,graze:g.graze||0,precision:g.precision||0,valor:g.valor||0,
+    newMedals:g.newMedals||0,assault:!!g.assault,battleReport:g.battleReport||'',orderResult:g.orderResult||'',sabotage:g.sabotage||'',diverted:!!g.diverted,
     shotCount:packed?g.shots.length:-1,shots:packed?undefined:g.shots.map(({x,y,vx,vy,weapon,pattern,enemy,turn,turnTime,age})=>({x,y,vx,vy,weapon,pattern,enemy:!!enemy,turn,turnTime,age})),
     support:g.support||{},recovery:g.difficulty.recovery,bombs:g.bombs,pickups:g.pickups,boss:!!b,stage:b?.phase||0,sector:sec,phase,goal,progress,
     task,power,goalMet:!s&&objectiveMet(g),message:tacticLabel(g)||'',incoming:!b&&clearApproach(g),

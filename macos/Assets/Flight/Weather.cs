@@ -43,12 +43,23 @@ public sealed partial class Sortie {
   void WeatherOverlay(FlightFrame f){
     if(Event.current.type!=EventType.Repaint)return;
     if(selected.theme=="cloud"||selected.theme=="estuary"||selected.theme=="dawn"){
-      GUI.color=new Color(1,1,1,selected.theme=="cloud"?.54f:.28f);
+      bool dense=selected.theme=="cloud";
+      GUI.color=new Color(1,1,1,dense?.54f:.28f);
+      // SetupGui bounds mist alpha by .58 * (4*u*(1-u))^2 on either
+      // axis. Including the bilinear neighbour, the skipped RGBA32 texels
+      // have alpha 0 in dense cloud and at most 1/255 before the .28 tint.
+      const float w=620,h=380;
+      float trimX=w*(dense?5:9)/mist.width,trimY=h*(dense?2:4)/mist.height;
       for(int i=0;i<7;i++){
-        float y=(i*187+f.time*158)%1320-260;
-        if(y< -169||y>969)continue;
-        float x=800+Mathf.Sin(4*i+.18f*f.time)*720;
-        GUI.DrawTexture(new Rect(x-310,y*1.125f-190,620,380),mist);
+        float y=((i*187+f.time*158)%1320-260)*1.125f-h*.5f;
+        float top=Mathf.Max(0,y+trimY),bottom=Mathf.Min(900,y+h-trimY);
+        if(bottom<=top)continue;
+        float x=800+Mathf.Sin(4*i+.18f*f.time)*720-w*.5f;
+        float left=Mathf.Max(0,x+trimX),right=Mathf.Min(1600,x+w-trimX);
+        // Keep UVs on the original moving quad, even at the viewport edge.
+        var rect=new Rect(left,top,right-left,bottom-top);
+        var uv=new Rect((left-x)/w,1-(bottom-y)/h,rect.width/w,rect.height/h);
+        GUI.DrawTextureWithTexCoords(rect,mist,uv);
       }
       GUI.color=Color.white;
     }

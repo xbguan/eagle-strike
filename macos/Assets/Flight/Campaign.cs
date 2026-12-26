@@ -39,6 +39,7 @@ public sealed partial class Sortie {
   }
   void OpenMap(){
     ChartArt();
+    ClearRadio();
     if(page==Page.Result||page==Page.Pause){
       ClearActors();effects.ResetFlight();hero.SetActive(true);Preview();
     }
@@ -71,6 +72,7 @@ public sealed partial class Sortie {
     if(playingTrack)sound.Draw(Time.unscaledTime-trackStart,false,0);
   }
   void Pick(int id){
+    if(selectedId!=id)assaultSelected=false;
     selectedId=id;
     if(playingTrack)StartTrack();
   }
@@ -139,7 +141,9 @@ public sealed partial class Sortie {
       var a=Node(i-1);var d=Node(i)-a;
       var matrix=GUI.matrix;
       GUI.matrix=matrix*Matrix4x4.TRS(a,Quaternion.Euler(0,0,Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg),Vector3.one);
-      for(float k=0;k<d.magnitude;k+=15)Box(k,-1.5f,7,3,Rgb(0xfee7ac,.9f));
+      bool secured=menu.jobs[first+i-1].stars>0;
+      for(float k=0;k<d.magnitude;k+=15)Box(k,-1.5f,secured?14:7,3,secured?sea:Rgb(0xfee7ac,.65f));
+      if(menu.jobs[first+i].id==selectedId)Dot(d.magnitude*(.25f+Mathf.Repeat(Time.unscaledTime*.28f,.5f)),0,5,gold);
       GUI.matrix=matrix;
     }
     for(int i=0;i<count;i++){
@@ -147,7 +151,8 @@ public sealed partial class Sortie {
       bool flip=(i+chapter)%2==1,on=m.id==selectedId;
       float x=p.x+(flip?92:-92),y=p.y,w=28+21*m.title.Length;
       float bx=x+(flip?-40-w:40);
-      var hit=new Rect(p.x-121,y-39,242,78);
+      var hit=new Rect(Mathf.Min(x-37,bx),y-39,Mathf.Max(x+37,bx+w)-Mathf.Min(x-37,bx),78);
+      if(on)Dot(x,y,39+5*Mathf.Sin(Time.unscaledTime*2),Rgb(0xffb133,.22f));
       Dot(x,y,on?36:32,on?Rgb(0x956324):ink);
       Dot(x,y,29,on?Rgb(0xffefb5):cloud);
       Dot(x,y,27,on?gold:Rgb(0x0a2233));
@@ -173,7 +178,7 @@ public sealed partial class Sortie {
     string tag=difficulty[menu.index]+"  /  "+m.id.ToString("00")+(side?"  /  独立支线":today&&!menu.claimed?"  /  今日试飞 +100":"");
     float tx=side?1070:today&&!menu.claimed?1127:881;
     Text(761,387,tx-767,42,tag,19,gold,true);
-    string listen=music?(playingTrack?"Ⅱ  停止":"▶  试听")+"   "+m.track:"音乐已关闭 · 主页开启";
+    string listen=music?(playingTrack?"Ⅱ  停止":"▶  试听")+"   "+m.track:"音乐已关闭 · 按 M 开启";
     if(Tab(tx,388,228,41,listen,18,playingTrack?gold:cloud,Rgb(0x061c2c,.82f),music)){
       if(playingTrack)StopTrack();else StartTrack();
     }
@@ -188,10 +193,12 @@ public sealed partial class Sortie {
     Text(761,578,680,40,order,22,Color.white);
     Text(761,620,680,40,bonus,21,Rgb(0xffdb94));
     Text(761,662,680,36,note,note.Length>30?18:20,sea);
+    bool attack=!side&&!locked&&!practice&&(menu.index==3||assaultSelected);
+    if(!side)OrderStrip(m,locked,practice,attack);
     var action=new Rect(760,729,237,69);
     if(locked)Box(760,729,237,69,Rgb(0x405261));else GUI.DrawTexture(action,launchArt);
-    string name=locked?"尚未解锁":practice?"自由练习":side?"支线出击":"开始出击";
-    if(Tab(760,729,237,66,name+"    »",23,locked?cloud:ink,Color.clear,!locked)){Launch(m.id,side?1:0);return;}
+    string name=locked?"尚未解锁":practice?"自由练习":side?"支线出击":attack?"强袭出击":"开始出击";
+    if(Tab(760,729,237,66,name+"    »",23,locked?cloud:ink,Color.clear,!locked)){Launch(m.id,side?1:attack?4:0);return;}
     if(Tab(1014,735,212,57,menu.plane.name+" · "+menu.mount+"   ›",20,Color.white,Color.clear)){Hangar();return;}
     Box(1030,787,180,1,cloud);
     if(today&&Tab(1234,737,212,53,menu.trial,18,sea,Rgb(0x123f4b,.84f)))Launch(m.id,3);

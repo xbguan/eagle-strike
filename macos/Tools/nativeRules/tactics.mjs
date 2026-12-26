@@ -1,3 +1,6 @@
+import { activePorts,interceptOrders } from './assault.mjs'
+import { specialLabels } from './interdiction.mjs'
+
 // Each entry is a mission-clock cue, independent of the standard formation stream.
 export const encounters = [
   [[19,'cache'],[41,'spotter']],
@@ -67,11 +70,12 @@ const replies = [
 export function withSweeps(mission,mode) {
   if(mode==='training') return mission
   const [normal,extra]=sweeps[mission.id-1]
-  const times=mode==='veteran' ? normal.concat(extra) : normal
+  const veteran=mode==='veteran' || mode==='ace'
+  const times=veteran ? normal.concat(extra) : normal
   const encounters=mission.encounters.concat(times.map(at=>[at,'sweep'])).sort((a,b)=>a[0]-b[0])
   const [base,elite]=replies[mission.id-1]
   return {...mission,encounters:encounters.map(cue=>{
-    const reply=base[cue[0]] || (mode==='veteran' && elite[cue[0]])
+    const reply=base[cue[0]] || (veteran && elite[cue[0]])
     return reply ? [...cue,reply] : cue
   })}
 }
@@ -120,7 +124,10 @@ export function announce(g,text) {
 function intercept(g,t) {
   const {source,kind}=t
   g.interruptions++
-  if(kind==='switch') {
+  if(t.supply) {
+    interceptOrders(g,t)
+    announce(g,g.battleReport)
+  } else if(kind==='switch') {
     g.diverted=true
     announce(g,'信号中断 · 专列减速')
   } else if(kind==='fork') {
@@ -167,7 +174,7 @@ export function updateTactics(g,spawn,hurt,fireSweep) {
   const boss=g.bossSpawned && g.enemies.find(e=>e.kind==='boss')
   // The last wing battery guides the strafing run until the marked lane fires.
   const strafe=boss && !flank && !finale && g.mode!=='training' && boss.mounts.some(m=>m.hp>0)
-  const newPhase=boss && (finale || flank || strafe) && boss.phase>(g.lastStrikePhase || 1) && !g.tactic && !g.lock
+  const newPhase=boss && (finale || flank || strafe) && boss.phase>(g.lastStrikePhase || 1) && !g.tactic && !g.lock && !g.counter
   const prior=g.tactic
   const reply=prior?.fired && prior.reply && g.time-prior.start>prior.delay+.31 ? prior.reply : null
   if(newPhase || reply || (!g.bossSpawned && cue && g.time>=cue[0])) {
@@ -176,9 +183,17 @@ export function updateTactics(g,spawn,hurt,fireSweep) {
     else if(!reply) g.nextEncounter++
     const source=sourceKinds.includes(kind) ? mark(g,kind,spawn) : null
     const other=kind==='fork' ? spawn(g,'depot',-source.x,-32,{D:source.D}) : null
-    const delay=source?.D ? 6 : (source ? 2.85 : 1.45)-g.pressure*.32+(g.mode==='training' ? .62 : g.mode==='veteran' ? -.16 : 0)
+    const decision=g.assault && !newPhase && !reply && cue[0]===g.mission.orderAt
+    const warning=g.assault && g.aircraft.code==='D-09' ? .3 : 0
+    const delay=source?.D ? 6 : (decision ? 3.8 : source ? 2.85 : 1.45)-g.pressure*.32+(g.mode==='training' ? .62 : g.elite ? -.16 : 0)+warning
     if(newPhase && !finale) boss.cooldown=Math.max(boss.cooldown,(delay+.2)*g.bossCadence)
     g.tactic={kind,source,other,start:g.time,delay,zones:lock(g,kind),fired:false}
+    if(decision) {
+      const sign=Math.sign(source.x)
+      source.hp=source.maxHp=g.elite ? 7 : 5
+      g.tactic.supply=spawn(g,'bomber',-source.x,-38,{speed:92,launched:sign,cooldown:6,hp:6,maxHp:6})
+      g.tactic.label=sign<0 ? '左截援 · 右夺空投' : '左夺空投 · 右截援'
+    }
     if(newPhase && strafe) g.tactic.strafe=true
     if(reply) g.tactic.follow=true
     else if(!newPhase && cue[2]) g.tactic.reply=cue[2]
@@ -197,8 +212,15 @@ export function updateTactics(g,spawn,hurt,fireSweep) {
     g.tactic=null
     g.interruptions++
     announce(g,'侧翼火力摧毁 · 扫射中断')
-  } else if(t.source?.hp<=0 || t.other?.hp<=0) intercept(g,t)
-  else if(elapsed>=t.delay) discharge(g,t,spawn,hurt,fireSweep)
+  } else if(t.source?.hp<=0 || t.other?.hp<=0 || t.supply?.hp<=0) intercept(g,t)
+  else if(elapsed>=t.delay) {
+    if(t.supply) {
+      g.orderResult='miss'
+      g.battleReport='截击未果 · 首领火力完整'
+      announce(g,g.battleReport)
+    }
+    discharge(g,t,spawn,hurt,fireSweep)
+  }
 }
 
 // Keep earned benefits readable while the radio is busy with a lock or sweep.
@@ -222,12 +244,16 @@ export function objectiveStatus(g) {
 // The new batteries can already fire while directly under the route strip.
 export function clearApproach(g) {
   for (const e of g.enemies) {
-    if (e.role && e.y>=-25 && e.y<170 && Math.abs(e.x)<g.width*.18+35) return true
+    if ((e.role || e.kind==='boat') && e.y>=-25 && e.y<170 && Math.abs(e.x)<g.width*.18+35) return true
   }
   return false
 }
 
 export function tacticLabel(g) {
+  if(g.interdiction) return specialLabels[g.interdiction.source.role]
+  if(g.assault && g.nextFlak>g.time && g.shots.some(s=>s.fuse)) return '高射炮空爆 · 飞离引信圈'
+  if(g.counter) return activePorts(g).length ? g.mission.gambit+' · 脱离锁定点' : '反击受阻 · 集中火力'
+  if(g.tactic?.supply && !g.tactic.fired) return g.mission.operation+' · '+g.tactic.label
   if(g.tactic?.strafe && !g.tactic.fired) {
     if (g.mission.bossType==='disc') return '纵向扫射 · 横移或摧毁节点'
     if (g.mission.bossType==='airship') return '纵向扫射 · 横移或摧毁引擎'
@@ -237,12 +263,14 @@ export function tacticLabel(g) {
     const prefix=g.tactic.reply ? '连击 1/2　' : g.tactic.follow ? '连击 2/2　' : ''
     return prefix+calls[g.tactic.kind]
   }
+  if(g.lock?.source.role==='roofRocket') return '屋顶火箭锁定 · 横移或击落导弹'
   if(g.lock?.source.variant==='launcher') return '导弹锁定 · 横移或击落导弹'
   if(g.lock?.source.bossType==='mech') return '炮臂锁定 · 横移或拆除炮臂'
   if(g.lock) return g.lock.source.mounts ? '炮位锁定 · 横移或拆炮' : '重炮锁定 · 横移避开'
   let hint=''
   for (const e of g.enemies || []) {
-    if (e.y<30 || e.y>520) continue
+    if (e.roofBroken || e.y<30 || e.y>520) continue
+    if (e.roofBroken===false && g.time<g.suppressedUntil) continue
     if (e.kind==='boss' && !g.survival) {
       if (e.bossType==='airship' && e.volley%2===1 && e.cooldown<.8*g.bossCadence && e.mounts.some(m=>m.hp)) return '舷侧导弹 · 迎击或横移'
       if (e.age<5 && (g.mission.id!==16 || e.volley<2)) {
@@ -253,12 +281,13 @@ export function tacticLabel(g) {
       }
       if (e.bossType==='mech' && e.phase===3) return '核心暴露 · 留意交叉火力'
     }
-    if (e.jet) return e.jet.active ? '喷火封锁 · 脱离火线' : '喷火阵地 · 横移或投弹摧毁'
-    if (e.role==='heavy') hint='双联重炮 · 趁转移时轰炸'
+    if (e.jet) return e.jet.active ? '喷火封锁 · 脱离火线' : g.assault ? '窗口喷火 · 横移或投弹摧毁' : '喷火阵地 · 横移或投弹摧毁'
+    if (e.variant==='railEngine') hint='装甲列车 · 击毁机车可截停炮车'
+    else if (e.role==='heavy') hint='双联重炮 · 趁转移时轰炸'
     if (e.role==='cutter') hint='高速截击艇 · 避开第二轮点射'
     if (e.role==='flanker' && !e.volley) hint='两翼夹击 · 留意后发快弹'
     if (e.role==='interceptor' && g.escorts.length) hint='敌机切入航线 · 优先掩护友机'
-    if (e.role==='twinMG') hint='双联防空机枪 · 横移避开点射'
+    if (e.role==='twinMG') hint=g.assault ? '机枪楼 · 横移避开点射' : '双联防空机枪 · 横移避开点射'
     if (e.role==='column' && !e.volley) hint='火力编队 · 提防两翼夹射'
     if (!e.variant) continue
     if (e.variant==='submarine') {
@@ -268,6 +297,7 @@ export function tacticLabel(g) {
     }
     if (e.variant==='rotor' && e.hovering && e.pods.some(p=>p.hp)) return '旋翼机悬停 · 击毁两侧炮舱'
     if (e.variant==='leader') return e.launched ? '母舰护卫 · 击落领机打散双机' : '交叉俯冲 · 击落领机打散编队'
+    if (e.role==='roofRocket' && !e.volley) return '屋顶火箭 · 横移或投弹摧毁'
     if (e.variant==='launcher' && !e.volley) return '发射车就位 · 趁展开前摧毁'
   }
   if(g.notice?.until>g.time) return g.notice.text
@@ -275,7 +305,7 @@ export function tacticLabel(g) {
     const m=g.mission
     if(m.objective==='strike') return m.naval ? '轰炸盾标舰艇 · 压制舰炮' : '轰炸盾标据点 · 压制地面炮火'
     if(m.objective==='escort') return '护送友机 · 推迟首领首次开火'
-    if(m.objective==='salvage') return '补给达标 · 首领战增援一枚炸弹'
+    if(m.objective==='salvage') return '补给达标后 · 首领战增援一枚炸弹'
     return m.objective==='score' ? '每得 '+m.jamInterval+' 分 · 压制编队' : '每击落 '+m.jamInterval+' 架 · 压制编队'
   }
   return hint

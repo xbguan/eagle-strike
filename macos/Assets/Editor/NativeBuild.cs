@@ -31,13 +31,14 @@ public static class NativeBuild {
     PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneOSX,false);
     PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneOSX,new[]{GraphicsDeviceType.Metal});
     PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Standalone,"com.reefstrike.eagle");
-    string folder=Array.IndexOf(Environment.GetCommandLineArgs(),"-separateBuild")>=0?"Build/Current":"Build";
+    string folder=Environment.GetEnvironmentVariable("EAGLE_BUILD_DIR");
+    if(string.IsNullOrEmpty(folder))folder=Path.Combine(Path.GetTempPath(),"EagleStrike-"+Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(folder);
     var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
       scenes=new[]{"Assets/Scenes/SampleScene.unity"},
       locationPathName=folder+"/Eagle Strike.app",target=BuildTarget.StandaloneOSX,options=BuildOptions.None
     });
     if(report.summary.result!=BuildResult.Succeeded) throw new Exception("Mac build "+report.summary.result);
-    Debug.Log("NATIVE_BUILD_OK "+report.summary.totalSize);
+    Debug.Log("NATIVE_BUILD_OK "+report.summary.totalSize+" "+report.summary.outputPath);
   }
 }

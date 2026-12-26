@@ -11,16 +11,43 @@ public static class WorldCheck {
 
   public static void CheckSections(FlightWorld world) {
     int count=0;
+    var north=new Vector3[10,121];
+    var south=new Vector3[10,121];
     foreach(var filter in world.GetComponentsInChildren<MeshFilter>()){
       var mesh=filter.sharedMesh;
       if(!mesh||!mesh.name.StartsWith("Ground "))continue;
       var bounds=mesh.bounds;
       var points=mesh.vertices;
-      for(int j=0;j<points.Length;j++)
+      var materials=filter.GetComponent<MeshRenderer>().sharedMaterials;
+      Require(materials.Length==mesh.subMeshCount&&materials.Length>=1,"terrain materials");
+      Require(materials[0].IsKeywordEnabled("_FLIGHT_SOIL"),"terrain grid pass");
+      if(materials.Length==2) {
+        var grid=mesh.GetSubMesh(0);
+        var props=mesh.GetSubMesh(1);
+        Require(grid.indexStart==0&&grid.indexCount==props.indexStart&&grid.indexCount%6==0,"terrain split");
+        Require(!materials[1].IsKeywordEnabled("_FLIGHT_SOIL"),"canopy pass");
+      }
+      int section=int.Parse(mesh.name.Substring(7));
+      var tint=mesh.colors32;
+      for(int j=0;j<points.Length;j++){
         if(!bounds.Contains(points[j]))throw new InvalidOperationException($"Culled {mesh.name} {points[j]} outside {bounds}");
+        var p=points[j];
+        float d=p.z*.8660254f-section*1024+128;
+        Require(Mathf.Abs(d+p.y*.5f)<720,"visible geometry during section recycling");
+        if(tint[j].a<96)continue;
+        if(Mathf.Abs(d-512)<.04f)north[section,Mathf.RoundToInt((p.x+960)/16)]=p;
+        if(Mathf.Abs(d+512)<.04f)south[section,Mathf.RoundToInt((p.x+960)/16)]=p;
+      }
       count++;
     }
     Require(count==10,"route sections");
+    for(int i=0;i<10;i++)for(int j=0;j<121;j++){
+      var a=north[i,j];
+      var b=south[(i+1)%10,j];
+      if(a.z==0||b.z==0)continue; // An open shelf has no matching land cell.
+      if(i==9)a.z-=10240/.8660254f;
+      Require((a-b).sqrMagnitude<.002f*.002f,"terrain seam");
+    }
   }
 
   public static void Run(FlightWorld world) {
@@ -69,9 +96,12 @@ public static class WorldCheck {
       world.Draw(0,.15f);
       Require(chips.vertices[0].y>point.y,"fragment flight");
       world.Draw(0,1.25f);
-      var settled=chips.vertices[0];
+      var settled=fragments.transform.TransformPoint(chips.vertices[0]);
       world.Draw(8,1.5f);
-      Require(Mathf.Abs(chips.vertices[0].z-settled.z+8/.8660254f)<.002f,"fragment map drift");
+      var translated=fragments.transform.TransformPoint(chips.vertices[0]);
+      Require(Mathf.Abs(translated.z-settled.z+8/.8660254f)<.002f,"fragment map drift");
+      world.Draw(8,12);
+      Require(fragmentRenderer.enabled&&fragments.transform.TransformPoint(chips.vertices[0])==translated,"stationary debris expired");
       world.Draw(0,1.6f);
       world.Blast(-55.469f,459.337f,0,220,"blast");
       world.Draw(0,0);

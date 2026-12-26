@@ -62,7 +62,7 @@ for(const {mode,id,ticks,controls,probe} of [...runs,...probes]){
       }
       if(e.role==='column')assert.equal(u.model,e.slot?'raider':'leader')
       if(e.D==null)continue
-      const model=e.role==='twinMG'?'twinMG':e.role==='flame'?'burner':e.role==='heavy'?'siege':label==='fort'&&e.armored?'director':label
+      const model=e.role==='cutter'?'cutter':e.role==='twinMG'?'twinMG':e.role==='flame'?'burner':e.role==='heavy'?'siege':label==='fort'&&e.armored?'director':label
       if(u.model!==model)throw Error(key+' wrong model '+label)
       if(e.role==='flame')assert.deepEqual(u.jet,e.jet||undefined)
       if(t.previousX!=null){

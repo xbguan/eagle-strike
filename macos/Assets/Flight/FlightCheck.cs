@@ -7,7 +7,7 @@ using UnityEngine;
 public sealed partial class Sortie {
   [Serializable] sealed class Runs { public FlightRun[] runs; }
   [Serializable] sealed class FlightRun {
-    public int mode,id,ticks,score,kills,stars;
+    public int mode,id,ticks,score,kills,stars,route;
     public int[] controls;
   }
   [Serializable] sealed class Sights { public Sight[] items; }
@@ -209,6 +209,64 @@ public sealed partial class Sortie {
     }
     rules.Dispose();rules=new Rules("");selectedId=1;Brief();
   }
+  IEnumerator CheckSettings(){
+    var end=new WaitForEndOfFrame();
+    string save=rules.Save();
+    settingsOpen=true;
+    yield return end;
+    Photograph("settings");
+    SelectSetting(0,3);SelectSetting(1,1);SelectSetting(2,2);
+    SelectSetting(3,2);SelectSetting(4,3);SelectSetting(5,1);ToggleMusic();
+    if(quality!=3||!leftBomb||shakeGain!=0||music||effectsLevel!=3||musicLevel!=2||radioLevel!=1)
+      throw new Exception("Settings isolation");
+    yield return end;
+    Photograph("settingsMuted");
+    ToggleMusic();
+    if(!music||CurrentSetting(3)!=2||effectsLevel!=3)throw new Exception("Volume restore");
+    SelectSetting(0,1);SelectSetting(1,0);SelectSetting(2,0);SelectSetting(3,5);SelectSetting(4,4);SelectSetting(5,4);
+    if(releaseRequest!=null)throw new Exception("Unexpected automatic check");
+    ReadRelease(200,"{\"version\":\""+Application.version+"\",\"hasReleasePage\":false}");
+    if(releasePage!=null||releaseMessage!="当前已是最新版本")throw new Exception("Current version");
+    ReadRelease(200,"{\"version\":\"2.99.99\",\"hasReleasePage\":true}");
+    if(releasePage!=null||releaseMessage!="当前已是最新版本")throw new Exception("Older version");
+    var local=Version.Parse(Application.version);
+    string next=new Version(local.Major,local.Minor,local.Build+9).ToString();
+    ReadRelease(200,"{\"version\":\""+next+"\",\"hasReleasePage\":true,\"url\":\"https://example.invalid\"}");
+    if(releasePage!=ReleaseRoot+"releases/"+next+"/index.html")throw new Exception("Release destination");
+    yield return end;
+    Photograph("settingsNewer");
+    ReadRelease(200,"{\"version\":\""+next+"\",\"hasReleasePage\":false}");
+    if(releasePage!=null||!releaseMessage.Contains("下载暂未开放"))throw new Exception("Unpublished package");
+    yield return end;
+    Photograph("settingsPending");
+    ReadRelease(200,"{\"version\":\""+next+"\"}");
+    if(releasePage!=null||!releaseMessage.Contains("下载暂未开放"))throw new Exception("Missing page flag");
+    foreach(string invalid in new[]{"bad","{}","{\"version\":\"3.1\"}","{\"version\":\"3.1.0-beta\"}","{\"version\":\"3.1.0.1\"}"}){
+      ReadRelease(200,invalid);
+      if(releasePage!=null||releaseMessage!="无法识别版本信息")throw new Exception("Invalid manifest");
+    }
+    ReadRelease(404,null);
+    if(releaseMessage!="未找到版本清单")throw new Exception("Missing manifest");
+    ReadRelease(403,null);
+    if(releaseMessage!="检查受限，请稍后再试")throw new Exception("Access denied");
+    ReadRelease(429,null);
+    if(releaseMessage!="检查受限，请稍后再试")throw new Exception("Rate limit");
+    ReadRelease(0,null);
+    if(releaseMessage!="无法连接更新服务，请稍后重试")throw new Exception("Offline");
+    if(Environment.GetEnvironmentVariable("REEF_CHECK_RELEASE")=="1"){
+      CheckRelease();
+      var pending=releaseRequest;
+      CheckRelease();
+      if(releaseRequest!=pending)throw new Exception("Duplicate version check");
+      while(releaseRequest!=null)yield return end;
+      yield return end;
+      Photograph("settingsLive");
+      Debug.Log("NATIVE_RELEASE "+releaseMessage);
+    }
+    CloseSettings();
+    if(settingsOpen||releaseRequest!=null||save!=rules.Save())throw new Exception("Settings changed progress");
+    Debug.Log("NATIVE_SETTINGS_OK version="+Application.version);
+  }
   // Opt-in local player smoke run. It never writes to the player's save.
   IEnumerator CheckPlayer(){
     automated=true;
@@ -219,6 +277,23 @@ public sealed partial class Sortie {
     if(string.IsNullOrEmpty(output)||!Directory.Exists(output)){Application.Quit(2);yield break;}
     var end=new WaitForEndOfFrame();
     yield return end;yield return end;
+    if(Environment.GetEnvironmentVariable("REEF_REALTIME")=="pilot"){
+      testSaves=new Dictionary<string,string>();
+      automated=false;
+      StartOpening();
+      float pilotDeadline=Time.realtimeSinceStartup+150;
+      var previous=page;
+      while(Time.realtimeSinceStartup<pilotDeadline){
+        yield return end;
+        bool down=Input.GetMouseButtonDown(0),up=Input.GetMouseButtonUp(0);
+        if(previous!=page||down||up||Input.anyKeyDown)
+          Debug.Log($"NATIVE_INPUT {page} down={down} up={up} pos={Input.mousePosition} time={frame?.time:F2} bombs={frame?.player.bombs}");
+        previous=page;
+      }
+      Debug.Log("NATIVE_PILOT_END "+page+" isolated saves="+testSaves.Count);
+      Application.Quit(0);
+      yield break;
+    }
     if(Environment.GetEnvironmentVariable("REEF_REALTIME")=="opening"){
       string initial=rules.Save();
       bool capture=Environment.GetEnvironmentVariable("REEF_CAPTURE_OPENING")=="1";
@@ -241,6 +316,17 @@ public sealed partial class Sortie {
       yield break;
     }
     Photograph("briefing");
+    if(Environment.GetEnvironmentVariable("REEF_REALTIME")=="operations"){
+      yield return CheckOperations();
+      Application.Quit(0);
+      yield break;
+    }
+    if(Environment.GetEnvironmentVariable("REEF_REALTIME")=="settings"){
+      yield return CheckSettings();
+      yield return CheckProfiles();
+      Application.Quit(0);
+      yield break;
+    }
     yield return CheckHarbor();
     yield return CheckProfiles();
     if(Environment.GetEnvironmentVariable("REEF_REALTIME")=="harbor"){
@@ -259,16 +345,7 @@ public sealed partial class Sortie {
     rules=new Rules("");
     selectedId=1;
     Brief();
-    settingsOpen=true;
-    yield return end;
-    Photograph("settings");
-    dropdown=0;
-    yield return end;
-    Photograph("quality");
-    SelectSetting(1,1);SelectSetting(2,2);SelectSetting(3,0);
-    if(!leftBomb||shakeGain!=0||music||effectsLevel!=4)throw new Exception("Settings isolation");
-    SelectSetting(1,0);SelectSetting(2,0);SelectSetting(3,5);
-    settingsOpen=false;
+    yield return CheckSettings();
     Hangar();
     yield return end;yield return end;
     Photograph("hangar");
@@ -336,7 +413,10 @@ public sealed partial class Sortie {
     Photograph("bank");
     for(int i=0;i<30;i++)Advance(1f/60,frame.player.x,frame.player.y,false,0,0,false);
     if(Mathf.Abs(frame.player.renderBank)>.02f)throw new Exception("Return to level");
-    Pause();yield return end;Photograph("pause");Resume();
+    Pause();
+    if(frame.debrief==null||frame.debrief.seconds!=Mathf.FloorToInt(frame.time)||
+       string.IsNullOrEmpty(frame.debrief.sideReport))throw new Exception("Missing pause snapshot");
+    yield return end;Photograph("pause");Resume();
     int lowArmor=0;
     for(int i=0;i<9000&&frame.status=="playing";i++){
       rules.Tick(1d/60,0,650,false,0,0,true);
@@ -399,7 +479,8 @@ public sealed partial class Sortie {
       Launch(id);
       yield return end;
       string tag=id==1?"bomb":id==8?"water":"snow";
-      int hit=-1,fall=-1,crash=-1;
+      int hit=-1,fall=-1,crash=-1,fallId=-1,split=-1;
+      float secondX=0,secondNorth=0;
       float north=0;
       for(int tick=1;tick<=(id==14?390:1000);tick++){
         int splashes=effects.Splashes;
@@ -444,15 +525,25 @@ public sealed partial class Sortie {
           }
         }
         if(id==14&&tick>=313&&tick<=390){
-          float secondY=711.21944f+(tick-313)*95f/60;
-          if(effects.HasCrater(17.45244f,secondY)!=(secondY<=800+27*1.16f*1.35f*1.08f))throw new Exception("Second snow crater "+tick);
+          if(tick==313){
+            foreach(var e in frame.events)if(e.type=="crash"&&e.ground&&e.kind=="fighter"){
+              secondX=e.x;secondNorth=frame.distance-e.y;
+            }
+            if(Mathf.Abs(frame.distance-secondNorth-711.21944f)>.01f)throw new Exception("Missing snow impact");
+          }
+          float secondY=frame.distance-secondNorth;
+          if(effects.HasCrater(secondX,secondY)!=(secondY<=800+27*1.16f*1.35f*1.08f))throw new Exception("Second snow crater "+tick);
         }
         if(age==357&&effects.HasCrater(0,frame.distance-north))throw new Exception("Expired crater retained");
         if(id==8){
+          foreach(var e in frame.events){
+            if(split<0&&e.type=="explode"&&e.kind=="fighter"&&!e.falling)split=tick;
+          }
+          if(split>0&&tick==split+8){yield return end;Photograph("airBreakup");}
           if(fall<0)foreach(var a in frame.units)
-            if(a.kind=="bomber"&&a.fall>.5f&&a.y>90&&a.y<620){fall=tick;break;}
+            if(a.kind=="bomber"&&a.fall>.5f&&a.y>90&&a.y<620){fall=tick;fallId=a.id;break;}
           if(fall>0&&crash<0)foreach(var e in frame.events)
-            if(e.type=="crash"&&e.kind=="bomber"&&!e.ground){crash=tick;break;}
+            if(e.type=="crash"&&e.source==fallId&&e.kind=="bomber"&&!e.ground){crash=tick;break;}
           if(tick==crash&&(effects.Craters!=0||effects.Splashes<=splashes))throw new Exception("Sea crash");
           if(tick==fall||tick==crash||(crash>0&&(tick==crash+30||tick==crash+46))){
             yield return end;
@@ -463,9 +554,9 @@ public sealed partial class Sortie {
         }
         if(id!=1)continue;
         if(fall<0)foreach(var a in frame.units)
-          if(a.kind=="fighter"&&a.fall>.46f&&a.y>=150&&a.y<=600){fall=tick;break;}
+          if(age>357&&a.kind=="fighter"&&a.fall>.46f&&a.y>=150&&a.y<=600){fall=tick;fallId=a.id;break;}
         if(fall>0&&tick>fall&&crash<0)foreach(var e in frame.events)
-          if(e.type=="crash"&&e.ground&&e.y<690){crash=tick;break;}
+          if(e.type=="crash"&&e.source==fallId&&e.ground&&e.y<690){crash=tick;break;}
         if(tick==crash&&effects.Craters<1)throw new Exception("Missing crash crater");
         if(tick==fall||tick==crash||(crash>0&&tick==crash+46)){
           yield return end;
@@ -540,12 +631,14 @@ public sealed partial class Sortie {
       if(pace=="compare"){Application.Quit(0);yield break;}
       rules.Dispose();rules=new Rules("");selectedId=1;Brief();
     }
+    var seenModels=new HashSet<string>();
     foreach(var run in runs.runs) {
       if(run.mode!=menu.index) rules.Change(1,run.mode);
-      Launch(run.id);
+      Launch(run.id,run.route);
+      if(run.route==4&&(!frame.assault||frame.practice))throw new Exception("Missing assault "+run.id);
       yield return end;
       if(run.mode==0)WorldCheck.CheckSections(world);
-      bool live=pace=="all"||pace==run.id.ToString()||(pace=="standard"&&run.mode==1&&(run.id==14||run.id==21||run.id==22))
+      bool live=pace=="focus"&&run.mode==1&&(run.id==3||run.id==14||run.id==21||run.id==22)||pace=="all"||pace==run.id.ToString()||(pace=="standard"&&run.mode==1&&(run.id==14||run.id==21||run.id==22))
         ||(pace=="cap21"&&run.mode==1&&run.id==21);
       var samples=new List<float>(live?run.ticks:0);
       var metrics=live?new FrameTiming[1]:null;
@@ -558,19 +651,21 @@ public sealed partial class Sortie {
       int longLoops=0;
       var slow=new List<string>();
       double hz=1000.0/System.Diagnostics.Stopwatch.Frequency;
-      int stride=live?1:60;
+      int stride=live?1:run.route==4?24:60;
       int resized=0;
-      bool marked=false,charged=false;
+      bool marked=false,charged=false,displayedBoss=false,bossFramed=false;
       for(int i=0;i<run.ticks;i++){
         int k=i/6*3;
         long begin=live?System.Diagnostics.Stopwatch.GetTimestamp():0;
         long bytes=live?GC.GetAllocatedBytesForCurrentThread():0;
-        bool wasBoss=frame.boss;
         rules.Tick(1d/60,run.controls[k]/10d,run.controls[k+1]/10d,i%6==0&&run.controls[k+2]!=0,0,0,true);
-        if(i%stride==0||i==run.ticks-1){
+        // Keep the real wing path through the formation pass, turn and loss.
+        bool bayPass=!live&&run.mode==1&&run.id==8&&run.route==4&&i>=1160&&i<=1300;
+        if(i%stride==0||i==run.ticks-1||bayPass){
 
           long rulesAt=live?System.Diagnostics.Stopwatch.GetTimestamp():0;
-          Present(1f/60,wasBoss);
+          Present(1f/60,displayedBoss);
+          displayedBoss=frame.boss;
           long drawAt=live?System.Diagnostics.Stopwatch.GetTimestamp():0;
           if(live){
             maxRules=Math.Max(maxRules,(rulesAt-begin)*hz);
@@ -631,13 +726,55 @@ public sealed partial class Sortie {
               break;
             }
           }
+          if(!live&&run.route==4){
+            foreach(var u in frame.units){
+              if(u.y>35&&u.y<690&&(u.model=="roofRocket"||u.model=="twinMG"||u.model=="burner")){
+                string part=u.chapel?"chapel":u.model;
+                string key="roof-"+part+(u.roofBroken?"-open":"");
+                if(seenModels.Add(key)){
+                  var camera=cam.transform;
+                  var pos=camera.position;var rotation=camera.rotation;float size=cam.orthographicSize;
+                  camera.rotation=Quaternion.Euler(36,20,0);
+                  camera.position=FlightSpace.At(u.x,u.y,45)-camera.forward*580;
+                  cam.orthographicSize=100;
+                  yield return end;
+                  Photograph(key);
+                  camera.SetPositionAndRotation(pos,rotation);cam.orthographicSize=size;
+                  yield return end;
+                  Debug.Log($"NATIVE_ROOF {key} stage={run.id} hp={u.hp} charge={u.charge:F2}");
+                }
+              }
+              if(u.y<90||u.y>700)continue;
+              if(u.model=="diver"&&u.plunge<.25f)continue;
+              if(u.model=="ambush"&&u.deploy>.85f)continue;
+              if(u.model=="fort"||u.model=="twinMG"||u.model=="burner"||u.model=="director"||u.model=="roofRocket"||
+                 u.model=="railEngine"||u.model=="railGun"||u.model=="minelayer"||u.model=="buoy"||
+                 u.model=="diver"||u.model=="rangefinder"||u.model=="cutter"||u.model=="ambush"){
+                if(seenModels.Add(u.model)){
+                  Photograph("unit-"+u.model);
+                  Debug.Log($"NATIVE_UNIT {u.model} id={run.id} x={u.x:F2} y={u.y:F2}");
+                }
+              }
+            }
+            foreach(var w in frame.warnings){
+              if(w.kind=="fuse"&&seenModels.Add("fuse"))Photograph("unit-fuse");
+              if(run.id==21&&w.kind=="sweep"&&activeWarning==10&&seenModels.Add("radioSweep"))Photograph("radioSweep");
+            }
+            if(!string.IsNullOrEmpty(frame.orderResult)&&orderReported&&seenModels.Add("report"+frame.orderResult))
+              Photograph("report-"+frame.orderResult);
+          }
           if(!live&&!marked&&frame.warnings.Length>0&&frame.warnings[0].progress>.43f){
             Photograph("warning"+run.id);
             marked=true;
           }
-          if(!live&&run.mode==1&&(i==1200||i==(selected.duration+5)*60)){
-            Photograph((i==1200?"stage":"boss")+run.id);
-
+          if(!live&&run.mode==1){
+            if(i==1200)Photograph("stage"+run.id);
+            if(bayPass&&(i==1245||i==1275||i==1300))Photograph("bayPass"+i);
+            // A 24-step stride rarely lands on a requested second exactly.
+            if(!bossFramed&&frame.boss&&frame.time>=selected.duration+5){
+              Photograph("boss"+run.id);
+              bossFramed=true;
+            }
           }
         }
       }
@@ -662,6 +799,7 @@ public sealed partial class Sortie {
         samples.Sort();float sum=0;foreach(float v in samples)sum+=v;
         stats=$" RESIZED={resized} FPS={samples.Count*1000/sum:F2} P95={samples[(int)(samples.Count*.95f)]:F2} P99={samples[(int)(samples.Count*.99f)]:F2} MAX={samples[samples.Count-1]:F2} SLOW={samples.FindAll(v=>v>50.5f).Count}/{samples.Count}";
       }
+      if(run.route==4)Debug.Log($"NATIVE_ASSAULT {run.mode} {run.id} {ok} medals={frame.newMedals} chain={frame.bestChain}");
       Debug.Log($"NATIVE_FLIGHT {run.mode} {run.id} {ok} {frame.status} {frame.score}/{run.score} {frame.kills}/{run.kills} {frame.stars}/{run.stars}"+stats);
       rules.Change();
       if(run.mode==1&&run.id==22){

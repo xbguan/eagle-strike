@@ -39,7 +39,9 @@ public sealed partial class Sortie {
       });
     }
   }
+  float bayEntry;
   void ResetView(){
+    bayEntry=Time.unscaledTime;
     workshopNotice=null;
     turning=false;
     hangarYaw=39;
@@ -51,8 +53,10 @@ public sealed partial class Sortie {
     cam.fieldOfView=29/zoom;
     cam.transform.rotation=Quaternion.Euler(elevation,180,0);
     cam.transform.position=new Vector3(0,16,0)-cam.transform.forward*184+cam.transform.right*(32/zoom);
-    hero.transform.SetPositionAndRotation(new Vector3(0,16,0),Quaternion.Euler(-10.31f,hangarYaw,0));
-    bay.GetComponent<FlightBay>().Park(menu.active,hangarYaw);
+    hero.transform.SetPositionAndRotation(new Vector3(0,16,Mathf.SmoothStep(-58,0,(Time.unscaledTime-bayEntry)/.67f)),Quaternion.Euler(-10.31f,hangarYaw,0));
+    var deck=bay.GetComponent<FlightBay>();
+    deck.Park(menu.active,hangarYaw);
+    deck.Service(menu.plane.bombs,menu.plane.gun,menu.plane.support);
     hero.transform.localScale=Vector3.one;
     fleet.Animate(hero,Time.unscaledTime*.015f,0,0,false,0,0);
   }
@@ -194,6 +198,7 @@ public sealed partial class Sortie {
     Text(976,163,544,49,plane.code+"　/　"+plane.role,22,gold,true);
     Text(976,204,544,78,plane.name,56,Rgb(0xfff9e9),true);
     Text(976,280,544,44,specialty[menu.active],19,cloud);
+    Letter(65,608,730,44,"强袭专长   /   "+plane.specialty,20,gold,true);
     WorkshopRows();
     string equip=menu.equipped!=menu.active?"装备 "+plane.name:fromMap?"返回航线":"返回基地";
     if(Tab(976,740,187,68,equip,20,Color.white,Rgb(0x132b3c))){Change(7,0);LeaveBay();return;}
@@ -201,11 +206,12 @@ public sealed partial class Sortie {
     var m=menu.jobs[selectedId-1];
     bool survival=!fromMap&&route==2;
     bool locked=!survival&&m.access=="locked";
-    string name=locked?"尚未解锁":m.access=="practice"?"自由练习":side?"支线出击":"开始出击";
+    bool attack=!survival&&!side&&m.access=="open"&&(fromMap?assaultSelected:route==4);
+    string name=locked?"尚未解锁":m.access=="practice"?"自由练习":side?"支线出击":attack||menu.index==3?"强袭出击":"开始出击";
     if(locked)Box(1176,740,344,73,Rgb(0x405261));
     else GUI.DrawTexture(new Rect(1176,740,344,73),launchArt);
     if(Tab(1176,740,344,70,survival?"生存出击　›":m.id.ToString("00")+"　"+name+"　›",23,locked?cloud:ink,Color.clear,!locked)){
-      Change(7,0);Launch(m.id,survival?2:side?1:0);
+      Change(7,0);Launch(m.id,survival?2:side?1:attack?4:0);
     }
   }
 }

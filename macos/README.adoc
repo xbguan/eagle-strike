@@ -4,11 +4,31 @@
 
 == 运行
 
-完成构建后，从 Finder 打开 `Build/Eagle Strike.app`。使用本机的 Metal、Unity 6.3 LTS 和 URP 渲染。运行时使用 macOS 提供的 JavaScriptCore 执行已打包的规则，画面、音频和输入都由原生程序处理。游玩无需安装 Unity 或 Node。
+完成构建后，打开 `Build/Eagle Strike.dmg`，把游戏拖入「应用程序」，推出镜像后从「应用程序」启动。使用本机的 Metal、Unity 6.3 LTS 和 URP 渲染。运行时使用 macOS 提供的 JavaScriptCore 执行已打包的规则，画面、音频和输入都由原生程序处理。游玩无需安装 Unity 或 Node。
 
 * 鼠标移动或方向键驾驶，自动开火。左键或空格投弹。
 * P 或 Esc 暂停和继续，M 只切换配乐。退出飞行后可以在基地换机与改装。
 * 主线逐关解锁，训练档可练习后续任务。
+* 4.0.1 在原三档之外增加王牌档，主线默认启用强袭。可在其他难度的已开放主线上单独选择强袭。首领训练和未开放关卡的自由练习都不计奖励和解锁进度。
+* 每关记录无伤、零投弹、双拆、精准两击、擦弹五次和强袭无救援六项勋章。强袭胜利按战功额外发放零件，每 100 点折算 1 件，上限 60 件。原有档案缺少王牌和勋章字段时按空记录读取。
+
+== 难度与建筑火力
+
+表中数字是规则的基础倍率。关卡、武器和预警还会影响实战节奏。受击保护以秒计，保护期内再次命中不扣装甲。
+
+[cols="1,1,1,1,3",options="header"]
+|===
+|难度 |常规弹速 |射击计时 |受击保护 |战术重点
+|训练 |0.76 |0.80 |2.80 |观察航线，练习对地投弹
+|标准 |1.08 |1.10 |1.80 |躲开预警，选择拦截或护航
+|精英 |1.25 |1.31 |1.34 |处理交叉火力和再次锁定
+|王牌 |1.44 |1.53 |1.05 |强袭首领在两次预警之间重新瞄准，部分齐射有慢速后排弹
+|===
+
+* 第 12、15、17、18、20、21、22 关的强袭路线包含楼顶火箭兵。第 6、14 关仍需判断发射车的移动方向。第 17 关留意钟塔下的喷火窗口。
+* 强袭中，机枪楼、窗口喷火楼和楼顶火箭阵地受损至一半耐久时，屋顶破裂，武器永久停火。完整摧毁后才计入击毁数。炮手和武器属于同一个目标。
+* 王牌首领每拍预警出现后瞄准点固定，下一拍再取当前位置。截击成功只打断第一次反击的首拍，摧毁侧炮则让对应火力永久退出。
+* 无线电使用角色呼号、提示音和中文字幕。关闭配乐保留战斗提示。
 
 == 本地飞行员
 
@@ -22,9 +42,8 @@ Mac 版独立维护。运行时以 Unity 和 Metal 绘制，系统 JavaScriptCor
 ----
 cd macos
 npm ci
-mkdir -p Logs
 node Tools/bundle.mjs
-"/Applications/Unity/Hub/Editor/6000.3.31f1/Unity.app/Contents/MacOS/Unity" -batchmode -nographics -quit -buildTarget StandaloneOSX -projectPath "$PWD" -executeMethod NativeBuild.Build -logFile "$PWD/Logs/NativeBuild.log"
+bash Tools/make-dmg.sh
 ----
 
 == 配乐与音库
@@ -40,16 +59,33 @@ bash Tools/audio/verify.sh
 
 == 本机 DMG
 
-从 Build 目录中的应用生成本机测试镜像。先在空临时目录组装，避免将调试符号、存档、验收素材或源代码一起分发。输出同名文件已存在时请改用新的文件名。本次是本地测试签名，面向其他机器发行还需使用发行证书签名并办理公证。
+运行 `bash Tools/make-dmg.sh`。脚本根据 `ProjectSettings/ProjectVersion.txt` 选择 Unity，在独立临时目录构建 App，只将游戏和「应用程序」快捷方式放入镜像。签名和镜像校验通过后替换 `Build/Eagle Strike.dmg`，退出时清理本次临时文件。日志位于 `Logs/NativeBuild.log`。App 和 DMG 均不进 Git。
+
+本机镜像使用本地测试签名，面向其他机器发行还需使用发行证书签名并办理公证。下文命令使用安装后的游戏，执行前确认已安装本次构建的版本。
+
+== 手动检查更新
+
+更新桶为 `eagle-strike-updates`。设置页点击「检查更新」后，应用读取 https://pub-1e1f545f77e94eeb85f73105f3c895ca.r2.dev/latest.json[latest.json]，按主版本、次版本、修订号依次比较数字。请求超时为 10 秒，关闭设置会取消请求。应用启动和战斗期间不会自动检查。
+
+仅发布版本清单时，从已验证的 App 读取版本号，保留 `hasReleasePage: false`。以下命令只在本地生成清单。
 
 [source,shell]
 ----
-stage=$(mktemp -d)
-codesign --verify --strict --deep "Build/Eagle Strike.app"
-ditto "Build/Eagle Strike.app" "$stage/Eagle Strike.app"
-ln -s /Applications "$stage/Applications"
-hdiutil create -srcfolder "$stage" -volname "Eagle Strike" -format UDZO -fs HFS+ "Build/Eagle Strike.dmg"
-hdiutil verify "Build/Eagle Strike.dmg"
+version=$(plutil -extract CFBundleShortVersionString raw "/Applications/Eagle Strike.app/Contents/Info.plist") &&
+printf '{\n  "version": "%s",\n  "hasReleasePage": false\n}\n' "$version" > Build/latest.json
+----
+
+* 使用 Cloudflare R2 本地 MCP 上传授权范围内的文件。清单类型为 `application/json`。上传后从公网读回，逐字节比对本地文件。
+* 公开安装包须单独确认。正式发布时先验证发行签名、公证、镜像校验和与独立启动，再上传版本化 DMG 和同域 `releases/<版本号>/index.html`，确认发布页和下载均可用，最后更新清单并将 `hasReleasePage` 设为 `true`。
+* 只有远端版本更高且发布页已开放，才可手动打开同域发布页。应用忽略清单中的外部链接，不执行自动安装。
+
+用隔离档案检查设置和真实公网响应。日志中的 `NATIVE_RELEASE` 应与实际发布状态一致，`NATIVE_SETTINGS_OK` 表示设置及模拟分支检查通过。
+
+[source,shell]
+----
+trial=$(mktemp -d)
+REEF_CHECK_DIR="$trial" REEF_REALTIME=settings REEF_CHECK_RELEASE=1 "/Applications/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
+grep -E 'NATIVE_(RELEASE|SETTINGS_OK)' "$trial/native.log"
 ----
 
 == 隔离回放
@@ -61,7 +97,7 @@ hdiutil verify "Build/Eagle Strike.dmg"
 node Tools/verification/replay.mjs --verify
 trial=$(mktemp -d)
 cp Tools/verification/replays.json "$trial/"
-REEF_CHECK_DIR="$trial" "Build/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
+REEF_CHECK_DIR="$trial" "/Applications/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
 grep NATIVE_DONE "$trial/native.log"
 ----
 
@@ -83,21 +119,43 @@ node Tools/verification/stream.mjs
 * `stream.mjs` 逐步核对每发炮弹的位置、速度、转弯与武器标志，并抽查旋翼机挂舱和首领炮台的血量与蓄力。
 * `replay.mjs --verify` 使用保存的 66 组输入，逐关检查结算及模拟步数，不更新预期值。只有主动更新参考输入时才运行不带 `--verify` 的命令。
 
+== 强袭与电台验收
+
+4.0.1 调整四档弹速、开火间隔与受击保护后，旧版标准第 8 关输入在第 4567 步时仍有 2 点首领耐久。使用原有驾驶策略重新记录 66 场通关输入后，以 `--verify` 独立重放，仍逐场断言通关、步数、得分、击毁和星级。难度调整不改变旧档的解锁记录和机库价格。
+
+运行 `REEF_CHECK_DIR="$(mktemp -d)" node Tools/verification/difficulty.mjs` 可比较四档和两条可选强袭路线。两种自动驾驶策略都驾驶未升级的 F-01，以 100、200、300 毫秒三个间隔做决策。每局再仅凭输入回放复核。数据衡量固定策略下的压力，不能视作真人通关率。
+
+以下命令使用运行时的规则入口生成标准和王牌两组强袭回放，保存在临时目录。每关先找到通关输入，再核对得分、击毁数、星级和解锁结果。不会重录仓库的 66 组历史输入。
+
+[source,shell]
+----
+trial=$(mktemp -d)
+REEF_CHECK_DIR="$trial" node Tools/verification/operations.mjs
+cp "$trial/assault.json" "$trial/replays.json"
+app="/Applications/Eagle Strike.app/Contents/MacOS/Eagle Strike"
+REEF_CHECK_DIR="$trial" REEF_REALTIME=assault "$app" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/assault.log"
+REEF_CHECK_DIR="$trial" REEF_REALTIME=operations "$app" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/operations.log"
+----
+
+* 查看 `NATIVE_DONE` 的通过数和错误数。强袭回放每 24 步绘制一次，用于检查原生运行结果。两组回放只能说明这些输入能够通关。
+* `operations` 逐关检查首领训练不写档、不发奖，检查电台空中与地面战报先后到达的九种组合，截取列车和水雷画面。随后在第 3、14、21、22 关王牌档按真实帧间隔驾驶，每关取最多 1100 帧，查看 `NATIVE_SCROLL`，另记是否失焦。此段只测沿途压力。
+* `REEF_REALTIME=pilot` 允许在隔离档案内手动操作 150 秒。开场可跳过，回车出击。该模式会记录应用内的输入坐标和页面切换，不能用于测量显示器端到端延迟。
+
 == 实机帧时间
 
 [source,shell]
 ----
 trial=$(mktemp -d)
 cp Tools/verification/replays.json "$trial/"
-REEF_CHECK_DIR="$trial" REEF_REALTIME=standard "Build/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
+REEF_CHECK_DIR="$trial" REEF_REALTIME=standard "/Applications/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
 grep -E 'EAGLE_READY|NATIVE_(UI|WORLD|MESH|SUPPORT)_OK|NATIVE_(RELIEF|FIELD|PROFILE|STALL|DONE)|FPS=' "$trial/native.log"
 ----
 
-标准档第 14、21、22 关每步渲染一次，跳过起始三步，计时段不抓图。记录 Unity 实际帧间隔、超过 50.5 毫秒的帧数和发生分辨率变化的帧数。其余任务采用加速回放，场景图片用于抽查。帧间隔来自应用，不是面板显示延迟。回放覆盖保存的输入样本，不能代替真人鼠标测试和主观听评。
+`standard` 在标准档第 14、21、22 关每步渲染一次。`focus` 额外覆盖标准档第 3 关。跳过起始三步，计时段不抓图。记录 Unity 实际帧间隔、超过 50.5 毫秒的帧数和发生分辨率变化的帧数。其余任务采用加速回放，场景图片用于抽查。这里使用固定步长的飞行记录，帧时间来自应用。面板显示延迟、真人鼠标操作和主观听评需另行验证。
 
 `NATIVE_PROFILE` 报告各关脚本步进及场景更新的最大耗时。`NATIVE_STALL` 记录长帧发生附近的脚本耗时、垃圾回收次数与在场弹数。Unity 帧时间包含渲染和等待，仅靠脚本记录无法确定 GPU 或系统调度原因。将一次 117 毫秒停顿注入 `parity.mjs`，可复查侧倾和模拟时间是否按同一步长恢复。
 
-本机历史报告、截图与 `Verification/` 目录不随源码分发。使用中的应用需要单独构建时，在 Unity 构建命令增加 `-separateBuild`，产物会输出到 `Build/Current`，日常构建仍使用 `Build`。
+本机历史报告、截图与 `Verification/` 目录不随源码分发。
 
 == 地形与破坏检查
 
@@ -108,11 +166,12 @@ grep -E 'EAGLE_READY|NATIVE_(UI|WORLD|MESH|SUPPORT)_OK|NATIVE_(RELIEF|FIELD|PROF
 
 == 机体资源检查
 
-在 `macos/` 中运行以下命令，验证机体与武器挂点。
+更新特种编队或装甲列车时，分别运行 `node Tools/fleet/strike.mjs` 或 `node Tools/fleet/rail.mjs`。重新计算建筑布局用 `python3 Tools/world/footprints.py`。日常检查不改写资源。
 
 [source,shell]
 ----
 node Tools/fleet/verify.mjs
+python3 Tools/world/footprints.py --verify
 ----
 
 == 机动目标、武器与逐帧对照
@@ -128,7 +187,7 @@ node --test Tools/verification/*.test.mjs
 trial=$(mktemp -d)
 node Tools/verification/targets.mjs "$trial"
 cp Tools/verification/replays.json "$trial/"
-REEF_CHECK_DIR="$trial" REEF_REALTIME=standard "Build/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
+REEF_CHECK_DIR="$trial" REEF_REALTIME=standard "/Applications/Eagle Strike.app/Contents/MacOS/Eagle Strike" -flightCheck -force-metal -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -logFile "$trial/native.log"
 grep -E 'NATIVE_(SIGHTS_OK|CONTACT|SUB|GUN|PROFILES_OK|DONE)' "$trial/native.log"
 ----
 

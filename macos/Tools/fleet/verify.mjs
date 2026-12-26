@@ -72,7 +72,12 @@ function checkBattery(armored,joint,tips){
 
 const base=new URL('../../Assets/Fleet/Resources/Airframes/',import.meta.url)
 const keys=readdirSync(base).filter(s=>s.endsWith('.bytes'))
-assert.equal(keys.length,46)
+const panelled=['diver','rangefinder','cutter','minelayer','buoy','ambush']
+assert.equal(keys.length,55)
+for(const name of [...panelled,'railEngine','railGun','railBed']){
+  assert(keys.includes(name+'.bytes'),name+' missing')
+  assert(existsSync(new URL(name+'.bytes.meta',base)),name+' missing Unity metadata')
+}
 let triangles=0,parts=0,skins=0,rotors=0
 for(const key of keys){
   const data=readFileSync(new URL(key,base))
@@ -81,6 +86,7 @@ for(const key of keys){
   const number=()=>{offset+=4;const n=data.readFloatLE(offset-4);assert(Number.isFinite(n));return n}
   const count=integer()
   const names=[]
+  let axleFloor=Infinity,railTop=-Infinity,turntable
   assert(count>0)
   for(let i=0;i<count;i++){
     const length=data[offset++]
@@ -97,14 +103,23 @@ for(const key of keys){
     assert(number()<=1)
     assert(number()>=0)
     if(integer()){
-      assert(existsSync(new URL(key.replace('.bytes','-skin.jpg'),base)))
+      const skin=panelled.includes(key.split('.')[0])?'fighter-skin.jpg':key.replace('.bytes','-skin.jpg')
+      assert(existsSync(new URL(skin,base)))
       skins++
     }
     const pitch=new Set()
     const tips=[]
     for(let j=0;j<verts;j++){
       const x=number(),y=number(),z=number()
+      if(name==='body'&&(key==='railEngine.bytes'||key==='railGun.bytes')){
+        axleFloor=Math.min(axleFloor,y)
+        // The opposite gun reaches 58.17 from the pivot, 82 from the next car.
+        if(x<=-23.8||key==='railGun.bytes'&&x>=23.8)assert(y<25.3,'fitting obstructs the barrel sweep')
+      }
+      if(key==='railBed.bytes')railTop=Math.max(railTop,y)
+      if(name==='cradle'&&z< -57.74)tips.push([x,y,z])
       if(name==='turret'&&z<(key==='twinMG.bytes'?-42.99:-57.7))tips.push([x,y,z])
+      if(name==='turret'&&key==='cutter.bytes'&&z<=-14)tips.push([x,y,z])
       if(name==='propeller' && Math.hypot(x,y)>7)pitch.add(z)
       for(let k=0;k<3;k++)number()
       offset+=4
@@ -113,6 +128,23 @@ for(const key of keys){
     }
     if(name==='turret'&&key==='twinMG.bytes')checkMachineGuns(joint,tips)
     if(name==='turret'&&(key==='fort.bytes'||key==='director.bytes'))checkBattery(key==='director.bytes',joint,tips)
+    if(name==='turret'&&key==='ambush.bytes')checkBattery(false,joint,tips)
+    if(key==='railGun.bytes'){
+      if(name==='turret')turntable=joint
+      if(name==='cradle'){
+        assert.equal(names[parent],'turret')
+        checkBattery(false,joint.slice(0,3).map((v,i)=>v+turntable[i]),tips)
+      }
+    }
+    if(name==='turret'&&key==='cutter.bytes'){
+      assert.deepEqual(joint.slice(0,3),[0,8,-14])
+      for(const side of [-1,1]){
+        const rim=tips.filter(p=>side*p[0]>0)
+        assert(rim.length>=8)
+        const centre=k=>rim.reduce((sum,p)=>sum+p[k],0)/rim.length
+        assert(Math.abs(centre(0)-side*2.2)<.01&&Math.abs(centre(1)-4)<.01&&centre(2)===-14)
+      }
+    }
     if(name==='propeller'){
       assert(pitch.size>=20, key+' missing twisted blade sections')
       rotors++
@@ -125,8 +157,13 @@ for(const key of keys){
     parts++
   }
   assert.equal(offset,data.length)
+  if(key==='railGun.bytes'||key==='railEngine.bytes')assert(Math.abs(axleFloor-3.85)<.001)
+  if(key==='railBed.bytes')assert(Math.abs(railTop-3.85)<.001)
   assert(names.includes('body'))
   const requireNames={
+    diver:['propeller','canopy','brakes','payload'],rangefinder:['turret','reflector','lens'],
+    cutter:['turret'],minelayer:['canopy','propeller','payload'],buoy:['beacon'],
+    ambush:['turret','netL','netR'],railGun:['turret','cradle'],
     burner:['turret'],twinMG:['turret'],siege:['turret'],
     tank:['turret'],fort:['turret'],director:['scanner','turret'],airship:['leftBattery','rightBattery','fan'],mech:['leftStep','rightStep','shoulders','breastplate'],
     rotor:['rotorHub','leftPod','rightPod'],submarine:['submergedHull'],disc:['scanner'],launcher:['rack','missile']
@@ -136,5 +173,5 @@ for(const key of keys){
     for(const side of ['leftBattery','rightBattery'])assert.equal(names.filter(n=>n===side).length,1,key+' '+side)
   }
 }
-assert.equal(rotors,33)
+assert.equal(rotors,36)
 console.log({models:keys.length,parts,skins,triangles,rotors})

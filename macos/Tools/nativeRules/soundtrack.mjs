@@ -47,9 +47,9 @@ export const soundtrack = [
   piece('松梢急信',-2,114,'6/8','dorian','strings','14714325',
     '5.318. 6..453 2.475. 3..2.1',
     '双拍摇曳的短弓模仿松梢摆动，高低声部交接护航信号。'),
-  piece('麦浪序曲',5,100,'3/4','major','strings','16451345',
-    '3.5.8. 9..865 4.6.5. 2....-',
-    '明亮三拍让弦乐随麦浪起伏，抬高八度后缓缓回落。'),
+  piece('麦田伏击',-2,130,'6/8','phrygian','horn','12151645',
+    '1..-21 5.2-1. 6.5-31 5.-78.',
+    '贴地低弦以半音警讯回答远处的号角，在跑道前收束成双尾截击机的俯冲。'),
   piece('启闸时分',-4,119,'7/8','phrygian','cello','12147621',
     '1.215.. 4.321.. 7.525.4 2..21..',
     '闸门按两短一长的七拍开合，大提琴用小二度反复顶住逆流。'),
@@ -111,6 +111,7 @@ export const soundtrack = [
 
 // Keep the original four-bar theme as an answer to each sector's opening call.
 soundtrack.forEach((track,i)=>{
+  track.id=i+1
   track.order=fieldOrders[i]
   const {scenes,boss,pulse}=arrangements[i]
   track.pulse=pulse
@@ -137,6 +138,13 @@ function noteLength(bar,tick) {
   return length
 }
 
+// Vary the accompaniment as well as the tune. The different sections take
+// turns occupying the centre of the mix instead of all doubling the lead.
+const settings=[
+  'air','wood','ambush','iron','iron','iron','sea','sea','night','radio','air',
+  'wood','ice','ice','iron','sea','wood','radio','sea','air','iron','air'
+]
+
 // Each cue has local time. The route theme answers the first two bars, but a
 // boss develops its own phrase, shifting register and drum accents by phase.
 export function scoreBeat(voice,track,beat,bossTick,step,delay,restart,pressure,phase,part) {
@@ -147,7 +155,7 @@ export function scoreBeat(voice,track,beat,bossTick,step,delay,restart,pressure,
   const pos=boss ? bossTick : beat
   const bar=Math.floor(pos/ticks),tick=pos%ticks
   const reply=bar%4>=2
-  const root=Number((!boss && bar%8>=4 ? track.chords : part.chords)[bar%4])
+  const root=Number(!boss && bar%8>=4 ? track.chords[bar%8] : part.chords[bar%4])
   const bass=root>4 ? root-7 : root
   const accent=accents.includes(tick)
   const energy=boss ? Math.min(1,.76+.12*Math.max(0,phase-1)) : .4+.6*pressure
@@ -171,25 +179,37 @@ export function scoreBeat(voice,track,beat,bossTick,step,delay,restart,pressure,
   const stroke=drums[tick]
   const pan=bar%2 ? .42 : -.42
   const answer=boss ? signal : call
-  const counter=boss && charge && !reply
+  const lift=bar>=4
+  const counter=boss && (charge ? !reply : lift && reply)
   const coda=climax && part.coda
   const theme=coda ? coda[bar%2] : counter ? part.counter[bar%2] :
     !boss && reply ? track.bars[(bar-2+Math.floor(bar/4)*2)%4] : part.bars[bar%2]
   const cell=theme[tick]
+  const setting=settings[track.id-1]
+  const exposed=!combat && bar%4===0
+  const cold=setting==='ice' || setting==='night'
+  const heavy=setting==='iron' || setting==='wood'
+  const hunt=setting==='ambush'
+  const quiet=exposed && !lift && (cold || hunt || solo)
+  const steel=heavy && !reply && !charge
+  const air=setting==='air' || setting==='sea'
+  const swell=quiet ? .48 : combat ? 1 : lift ? .94 : .72
 
   // Leave the front of each bar to the bass section. Long, overlapping
   // fifths span the intervening beats, with the upper desk moving in reply.
   if(down || restart) {
-    voice('basses',base,.31,0,delay,held*.8)
-    voice('tuba',base,combat?.4:.25,.07,delay+.012,held*(charge?.56:.86))
-    voice('strings',base,.24,-.68,delay+.025,held*.98)
-    voice('strings',note(bass+4),.17,.68,delay+.047,held*.95)
-    if(!opening || !solo)voice('tremolo',note(bass+(reply ? 2 : 4)),combat?.255:.16,-.37,delay+.018,held*.92)
-    if(combat || bar%2===0){
-      voice('lowBrass',base,combat?.5:.32,.16,delay+.008,step*(boss && !charge ? 4 : 2.5))
-      voice('horn',base,combat?.32:.22,-.31,delay+.036,step*3.2)
+    voice('basses',base,.28*swell,0,delay,held*.8)
+    if(!quiet)voice('tuba',base,(heavy?.38:.26)*swell,.07,delay+.012,held*(charge?.56:.86))
+    if(!steel) {
+      voice('strings',base,.22*swell,-.68,delay+.025,held*.98)
+      voice('strings',note(bass+4),.17*swell,.68,delay+.047,held*.95)
     }
-    if(!bar || bar===4 || (charge && bar%2===0)) {
+    if(!opening || !solo)voice('tremolo',note(bass+(reply ? 2 : 4)),(cold?.24:.17)*swell,-.37,delay+.018,held*.92)
+    if(!quiet && (combat || (bar%2===0 && !cold && !hunt))){
+      voice('lowBrass',base,(steel?.46:.32)*swell,.16,delay+.008,step*(boss && !charge ? 4 : 2.5))
+      if(air || reply)voice('horn',base,.25*swell,-.31,delay+.036,step*3.2)
+    }
+    if((!bar && !quiet) || bar===4 || (charge && bar%2===0)) {
       voice('granDrum',boss ? -3 : 0,boss?.83:.62,0,delay,1.22)
       voice('cymbal',boss ? -5 : -2,boss?.165:.081,.47,delay+.02,1.16)
     }
@@ -199,6 +219,22 @@ export function scoreBeat(voice,track,beat,bossTick,step,delay,restart,pressure,
     }
   }
 
+  // Two syncopated strokes under the interception cue. At the airport the
+  // second note rises by a fifth, then swaps sides with the diving strings.
+  if(hunt && (down || tick===3 || (charge && tick===5))){
+    const offset=tick===3 ? (combat ? 4 : 1) : 0
+    voice('bowDown',note(bass+offset)-12,.47,tick===3?.46:-.46,delay+.024,.24)
+    if(!quiet)voice('stab',note(bass+offset)-5,.36,-pan,delay+step*.48,.21)
+  }
+  if(cold && !charge && bar%2===0 && tick===ticks-2)
+    voice('glass',note(bass+4)+12,.104,.59,delay+.015,.46)
+  if(setting==='radio' && (tick===1 || tick===3) && !reply)
+    voice('glass',note(bass+(tick===1?0:4)),.155,tick===1?.58:-.58,delay,.12)
+  if(steel && tick===accents[1])
+    voice('anvil',base-12,setting==='iron'?.16:.076,pan,delay+.01,.25)
+  if(air && !opening && (reply || charge) && down)
+    voice('violins',note(bass+2),.15*swell,.54,delay+.042,held*.8)
+
   // A legato call over the short bow pulse. Keep the airborne theme intact
   // while the first boss phrase speaks in a darker, lower register.
   if(cell>='1' && cell<='9') {
@@ -207,14 +243,14 @@ export function scoreBeat(voice,track,beat,bossTick,step,delay,restart,pressure,
     const section=coda ? 'brass' : counter ? (bowed ? 'brass' : 'strings') :
       boss && reply ? 'horn' : !boss && reply ? track.lead : lead
     const hold=step*duration*(duration>1 ? .97 : .78)
-    const level=section==='chime' || section==='reed' ? .145 : .255
+    const level=section==='chime' || section==='reed' ? .13 : .28
     voice(section,pitch,level+(accent?.065:0),.17,delay+.009,hold)
-    if((duration>1 && !solo) || (accent && combat)){
-      voice(bowed || section==='strings' ? 'horn' : 'strings',pitch,.19,-.38,delay+.028,hold)
+    if((duration>1 && !solo && !exposed) || (accent && combat)){
+      voice(section==='strings' || section==='cello' ? 'horn' : 'strings',pitch,.17*swell,-.38,delay+.028,hold)
     }
-    if(climax && (accent || duration>1))voice('violins',pitch,.27,.51,delay+.021,hold)
+    if((climax || (boss && lift)) && (accent || duration>1))voice('violins',pitch,climax?.27:.17,.51,delay+.021,hold)
   }
-  const respond=boss ? bar%2===0 : approach ? bar%2===1 : bar%4===sector%3
+  const respond=boss ? bar%2===0 : approach ? bar%2===1 : !quiet && bar%4===sector%3
   const figure=respond ? answer : boss ? part.answers[bar%2] : null
   if(figure && figure[tick]>='1' && figure[tick]<='9'){
     const instrument=respond ? (boss ? replyVoice : callVoice) : part.instrument
@@ -229,8 +265,8 @@ export function scoreBeat(voice,track,beat,bossTick,step,delay,restart,pressure,
   if(pulse!=='-' || accent || combat){
     const pitch=note(accent ? bass : degree)
     const bow=tick%2 ? 'bowUp' : 'bowDown'
-    voice(bow,pitch-12,accent?.49:.39,tick%2?.41:-.43,delay,step*.72)
-    if(accent || hit==='K')voice('spiccato',pitch,.2,.39,delay+.008,step*.68)
+    voice(bow,pitch-12,(accent?.49:.39)*(air && !combat?.69:1),tick%2?.41:-.43,delay,step*.72)
+    if((accent || hit==='K') && !hunt && !cold)voice('spiccato',pitch,.15*swell,.39,delay+.008,step*.68)
     if(!solo && (surge || tick%2 || accent)) {
       voice('pursuit',note(last ? bass-1 : tick%2 ? bass+4 : bass),charge?.39:.32,-.42,delay+step*.5,step*.42)
     }
@@ -239,10 +275,10 @@ export function scoreBeat(voice,track,beat,bossTick,step,delay,restart,pressure,
     voice('basses',base,.28,.05,delay,step*1.05)
     if(combat && (accent || charge))voice('stab',base,.32,pan,delay+.006,step*1.05)
   }
-  if(down || (surge && accent))voice('timpani',base+5,down?.51:.33,-.12,delay,step*2.8)
-  if(hit==='K' || (charge && last))voice('drum',tick ? -1 : -4,down?.48:.34,0,delay,step*2.1)
+  if(down || (surge && accent))voice('timpani',base+5,(down?.51:.33)*swell,-.12,delay,step*2.8)
+  if(hit==='K' || (charge && last))voice('drum',tick ? -1 : -4,(down?.48:.34)*swell,0,delay,step*2.1)
   if(hit==='T' || (boss && down))voice('toms',down ? -5 : 0,.45,-.24,delay+.017,.38)
-  if(!down && (accent || (charge && hit==='K')))voice('granDrum',3,.53,.15,delay+.011,.55)
+  if(!down && !quiet && (accent || (charge && hit==='K')))voice('granDrum',3,.42*swell,.15,delay+.011,.55)
   if((charge && (tick===1 || last)) || (surge && tick===ticks-2)){
     voice('toms',last?2:-4,last?.38:.31,.31,delay+step*.5,.32)
   }

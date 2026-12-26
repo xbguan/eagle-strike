@@ -89,6 +89,7 @@ const names={fighter:'战斗机',courier:'补给运输机',bomber:'轰炸机',le
 names.burner='建筑喷火阵地'
 names.siege='双炮重坦'
 names.twinMG='双联防空机枪'
+names.cutter='高速突击艇'
 const weapons={tracer:'曳光弹',shell:'炮弹',flak:'高射弹',flame:'火焰'}
 const patterns={plain:'直射',burst:'点射',arc:'弧射',follow:'中路慢弹',sweep:'横扫',lock:'锁定',missile:'导弹',jet:'持续喷射'}
 const groups={fighter:'空中',bomber:'空中',tank:'地面',fort:'地面',depot:'地面',boat:'海上',sweep:'战术',boss:'首领'}
@@ -105,7 +106,7 @@ const types=[...new Set(normal.map(r=>r.key))]
 const bosses=rows.filter(r=>r.boss)
 const shots=sum(rows,'rounds')
 for(const r of rows){
-  assert.ok(groups[r.kind]&&(r.boss||names[r.model]))
+  assert.ok(groups[r.kind]&&(r.boss||names[r.model]),'Unknown weapon source '+r.key)
   assert.equal(sum([r],'fires'),Object.values(r.types).reduce((a,b)=>a+b,0))
   assert.equal(r.rounds,Object.values(r.patterns).reduce((a,b)=>a+b,0))
 }

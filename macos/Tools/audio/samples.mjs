@@ -37,6 +37,27 @@ export function makeClips(rate){
     })
   }
 
+  // The shell's pressure front arrives first. The slower rolling body and
+  // scattered impacts live in the same mono clip so a salvo costs one voice.
+  function detonation(seconds,root,debris) {
+    return render(seconds,(t,mid,noise,bass)=>{
+      const p=tau*(root*t+1.12*(1-Math.exp(-39*t)))
+      const crack=(.54*noise+.82*mid)*Math.exp(-49*t)
+      const body=(.53*Math.sin(p)+.22*Math.sin(1.96*p)+2.9*bass)*Math.exp(-t*4/seconds)
+      const air=(.55*mid+3.3*bass)*(.78+.18*Math.cos(t*38))*(1-t/seconds)**2
+      const echo=Math.max(0,t-.095)
+      const thud=Math.sin(tau*root*.79*echo)*.22*Math.exp(-echo*8)
+      let grit=0
+      for(const at of [.122,.173,.205,.332,.489,.608,.81]){
+        const age=t-at*seconds
+        if(age<=0 || age>.1)continue
+        grit+=(noise*.31+mid+.34*Math.sin(tau*(427+at*990)*age))*
+          Math.min(1,age*950)*Math.exp(-age*55)*(1-at)
+      }
+      return Math.min(1,t*960,(seconds-t)*30)*(crack+body+air+thud+debris*grit)
+    })
+  }
+
   function notes(frequencies, beat) {
     return render(beat * frequencies.length + .35, t => {
       let mix = 0
@@ -174,7 +195,7 @@ export function makeClips(rate){
       return .25*ring*Math.exp(-19*t)+(.35*noise+.42*mid)*Math.exp(-70*t)
     }),
     power: notes([330,494,660,988,1320],.054),
-    chain: impact(.82,76,5,1.36),
+    chain: detonation(.82,72,.76),
     cannon: impact(.33,94,10,.87),
     // A single distant report per muzzle event, never one per projectile.
     tracer: render(.105,(t,mid,noise)=>{
@@ -251,12 +272,27 @@ export function makeClips(rate){
       const knock=Math.min(1,cycle*75)*Math.exp(-10*cycle)*(.58+.34*Math.cos(tau*5*t/3))
       return knock*(.42*Math.sin(tau*175*t)+mid+1.7*bass)
     }),
-    fire: render(.5, (t, mid, noise) => .38*Math.sin(tau*136*t)+mid*.84+noise*.24),
-    hit: render(.5, (t, noise) => .21 * Math.sin(tau * 640 * t) + noise),
-    explode: impact(.78, 57, 6, 1.1),
+    fire: render(.5,(t,mid,noise,bass)=>{
+      const shock=(.84*mid+.21*noise)*Math.exp(-t*76)
+      const thump=(.58*Math.sin(tau*(99*t+.69*(1-Math.exp(-107*t))))+1.6*bass)*Math.exp(-t*38)
+      const age=Math.max(0,t-.038)
+      const bolt=(.26*mid+.16*Math.sin(tau*670*age))*Math.min(1,age*820)*Math.exp(-age*121)
+      return Math.min(1,t*1050)*(shock+thump+bolt)
+    }),
+    hit: render(.5,(t,mid,noise)=>{
+      const ring=.27*Math.sin(tau*682*t)+.11*Math.sin(tau*1749*t)
+      return Math.min(1,t*950)*(ring*Math.exp(-t*34)+(.81*mid+.27*noise)*Math.exp(-t*116))
+    }),
+    explode: detonation(.78,59,.52),
     hurt: impact(.42, 106, 13, .85),
-    bomb: impact(.48, 205, 24, .18),
-    blast: impact(1.38, 39, 7, 1.2),
+    bomb: render(.48,(t,mid,noise,bass)=>{
+      const age=t<.052?t:t-.052
+      const rack=(.57*mid+.16*noise+.28*Math.sin(tau*207*age))*Math.exp(-age*47)
+      const slip=Math.sin(Math.PI*t/.48)**1.5
+      const whistle=.09*Math.sin(tau*(784*t-485*t*t))+.12*Math.sin(tau*(417*t-252*t*t))
+      return Math.min(1,t*630)*rack+slip*(.54*mid+1.45*bass+whistle)
+    }),
+    blast: detonation(1.38,44,.84),
     thunder: render(2.7,(t,mid,noise,bass)=>{
       const roll=.55+.29*Math.sin(15*t)+.16*Math.sin(7*t)
       return Math.min(1,82*t)*(1-t/2.7)**2*roll*(bass*6+.26*Math.sin(tau*(56*t-3*t*t)))

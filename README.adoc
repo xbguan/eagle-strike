@@ -4,7 +4,7 @@
 :toc-title: 目录
 :sectnums:
 
-*https://pub-1e1f545f77e94eeb85f73105f3c895ca.r2.dev/releases/3.0.1/Eagle-Strike-3.0.1.dmg[下载 Mac 正式版 3.0.1（DMG，129.5 MiB）]* · https://pub-1e1f545f77e94eeb85f73105f3c895ca.r2.dev/releases/3.0.1/index.html[版本说明与 SHA-256 校验值]
+*https://pub-1e1f545f77e94eeb85f73105f3c895ca.r2.dev/releases/4.0.1/Eagle-Strike-4.0.1.dmg[下载 Mac 正式版 4.0.1（DMG，129.8 MiB）]* · https://pub-1e1f545f77e94eeb85f73105f3c895ca.r2.dev/releases/4.0.1/index.html[版本说明与 SHA-256 校验值]
 
 支持 macOS 12 及以上版本，适用于 Intel 和 Apple 芯片。打开 DMG，将「Eagle Strike」拖入「应用程序」即可安装，无需安装 Unity。安装包未经 Apple 公证，首次打开时可能提示无法验证开发者。
 
@@ -28,7 +28,7 @@ cd eagle-strike
 . 打开 `Assets/Scenes/SampleScene.unity`，点击 Play。
 . 从出击页选择飞行员、难度和任务。首次游玩可从训练档熟悉投弹与机动。
 
-要构建独立 App，请按 link:macos/README.adoc[Mac 构建与验收指南] 执行。规则工具使用 Node.js 22 和 npm。构建完成后可直接打开 `macos/Build/Eagle Strike.app`。
+要构建安装镜像，请按 link:macos/README.adoc[Mac 构建与验收指南] 执行。规则工具使用 Node.js 22 和 npm。打开 `macos/Build/Eagle Strike.dmg`，将游戏拖入「应用程序」后运行。
 
 == 飞行手册
 
@@ -41,10 +41,25 @@ cd eagle-strike
 |切换配乐 |M，保留引擎、枪炮和预警声
 |===
 
-* 战役包含 22 个任务，提供训练、标准、精英三档难度。通关推进航线，星级记录额外目标。
+* 战役共 22 关，按训练、标准、精英、王牌四档分别记录进度。通关解锁下一关，星级记录额外目标。
 * 机库有六种机体，可用零件升级机炮、装甲、引擎和投弹挂载。还可参加支线、生存模式与每日试飞。
 * 在出击页右上角新建或切换飞行员。档案保存在本机，改名保留原进度。
+* 在出击页右上角打开「设置」，可调整画质、投弹位置、镜头震动、背景音乐和战斗音效。各飞行员的偏好独立保存。
 * link:docs/music.adoc[战役配乐] 随敌情、预警和首领阶段变化。第 22 关还有独立的终局乐段。
+
+== 4.0.1 战役情报
+
+河谷大桥上堵满了车，重型轰炸机正沿河飞来。此后 22 次出击中，你将沿着撤离路线打通船闸、护送船队、夺回机场。航线图给出行动情报，飞行时留意机组电台，任务成功后可查阅返航电报。
+
+* 从战役航线选择「强袭行动」，或直接使用最高难度「王牌」。截击标记敌机能打断首领第一次反击的首拍，击落补给机则会投下武器和炸弹。王牌首领会在相邻两拍之间重新瞄准，注意慢速后排弹。
+* 留意楼顶的火箭兵、机枪手和第 17 关钟塔下的喷火窗口。强袭中可扫射击穿屋顶，让武器提前停火，也可以投弹摧毁整栋火力楼。
+* 轻型战机受到近距离爆炸或重击时可能当空解体。失控坠落的飞机会在地面留下弹坑和残骸，入水则激起浪花。
+* 第 6、15 关的强袭行动中，击毁机车会迫使后车制动，车载炮仍能开火。第 8、19 关可以在布雷机投放前拦截，也可射击已投放的浮雷。
+* 在「首领训练」里单独练习躲弹、拆炮。结算时可复盘最后四秒的相对位置与弹道，找出下一次的脱离方向。
+
+== 检查更新
+
+在「设置」的「关于游戏」中查看已安装版本。点击「检查更新」才会联网读取 https://pub-1e1f545f77e94eeb85f73105f3c895ca.r2.dev/latest.json[版本清单]。新版开放下载后，点击「前往发布页」可在浏览器中查看和下载。若下载暂未开放，稍后再检查即可。游戏不会自动下载或安装，离线时仍可正常游玩。
 
 == 本地验证
 
@@ -57,6 +72,7 @@ npm ci
 node --test Tools/verification/*.test.mjs
 node Tools/verification/parity.mjs
 node Tools/verification/replay.mjs --verify
+REEF_CHECK_DIR="$(mktemp -d)" node Tools/verification/operations.mjs
 ----
 
 逻辑回放与实机帧时间分别验收。音频验证、武器逐帧检查和原生构建详见 link:macos/README.adoc[Mac 指南]。
