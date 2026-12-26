@@ -153,8 +153,8 @@ public sealed partial class Sortie {
   static readonly string[] spokenField={
     "俯冲机接近！","打掉探照灯！","截击布雷机！","避开浮雷！",
     "网下有防空炮！","瞄准车头！","机车已毁，当心！","车钩断了！",
-    "快艇点射！","躲开空爆弹！","上下躲避！","快横移！",
-    "屋顶火箭兵！","避开喷火窗口！","机枪楼，快横移！","火力点已停火！"
+    "快艇点射！","空爆弹！快躲！","上下躲避！","拉开！横移！",
+    "屋顶火箭兵！","避开喷火窗口！","机枪楼，拉开！横移！","火力点已停火！"
   };
   static string SpokenOrder(int index,string line){
     if(line==noContact)return "可救援！";
@@ -164,14 +164,21 @@ public sealed partial class Sortie {
     if(line==weakVolley)return "趁现在拆掉两侧炮位！";
     if(index==7&&line!=voices[7])return "盯紧两侧炮口！";
     switch(index){
-      case 0:return "猎鹰一号，准许起飞！";
+      case 0:return "猎鹰一号，立即起飞！";
+      case 1:return "敌机！准备接战！";
+      case 2:return "目标逼近！各机注意！";
       case 3:return "全队返航！";
       case 4:return "截击成功，首轮受阻！";
-      case 9:return "请回答！";
+      case 6:return "防空火力！别直飞！";
+      case 7:return "先拆两翼炮位！";
+      case 9:return "猎鹰一号，请回答！";
       case 10:return "补给已经空投！";
+      case 11:return "左侧中弹！掩护！";
+      case 12:return "右侧中弹！掩护！";
       case 15:return "装甲告急，避开火线！";
       case 16:return "我们回家！";
       case 17:return "发现潜艇，留一枚炸弹！";
+      case 19:return "核心暴露！集中火力！";
       case 21:return "友机已穿过防线！";
       case 22:return "发现维修伞！";
       case 25:return "敌台已毁，炮火减弱！";
