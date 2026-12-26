@@ -815,7 +815,7 @@ function attack(g, e) {
       if (!pod.hp) continue
       const x=e.x+pod.offset, y=e.y+12
       const wide=g.mode!=='training' && (e.volley%2 || g.pressure>=.54)
-      fan(g,e,x,y,wide ? 2 : 1,224,.23,Math.atan2(target.x-x,target.y-y))
+      fan(g,e,x,y,wide ? 2 : 1,224,.23,Math.atan2(target.x-x,target.y-y),'pod')
     }
     e.cooldown=1.8
   } else if (e.kind === 'boss' && (g.mission.id!==1 || e.bossType==='wing')) {

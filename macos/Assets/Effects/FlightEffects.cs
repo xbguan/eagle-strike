@@ -518,6 +518,10 @@ public sealed class FlightEffects : MonoBehaviour
                 Add(Flame,x,y,span*.83f,.093f);
                 Add(Flame,x+mx*.46f,y+my*.46f,span*.49f,.075f);
                 Add(Smoke,x+mx*.67f,y+my*.67f,span,.25f,23,.035f);
+                if(e.pattern=="pod"){
+                    Add(Shock,x+mx*.3f,y+my*.3f,19,.105f);
+                    for(int i=0;i<3;i++)Add(Shard,x+mx*.4f,y+my*.4f,1.7f,.14f,95);
+                }
                 return;
             case "hit":
                 Add(Strike,x,y,e.size>24?32:20,.12f);
@@ -962,6 +966,23 @@ public sealed class FlightEffects : MonoBehaviour
         Color tint;
         string kind=s.pattern=="follow"?s.weapon:s.pattern??s.weapon;
         switch(kind){
+            case "pod":
+                // The puffs stay at their release positions as the shell flies on.
+                float speedPod=Mathf.Sqrt(s.vx*s.vx+s.vy*s.vy);
+                if(speedPod<=0)return;
+                float travel=s.age*speedPod;
+                int last=(int)(travel/13);
+                for(int i=0;i<(crowd>.6f?3:4)&&last>i;i++){
+                    int step=last-i;
+                    float d=travel-step*13,f=d/52;
+                    float side=((step&1)==0?1:-1)*(1+5*f);
+                    float x=s.x-(s.vx*d+s.vy*side)/speedPod;
+                    float y=s.y-(s.vy*d-s.vx*side)/speedPod;
+                    float size=10+16*f;
+                    Sprite(36+(step&3),x,y,size,size,step,Color.white,.47f*(1-f));
+                    Sprite(Disc,x,y,4-2*f,2,step,Hot,.88f*(1-f),true);
+                }
+                return;
             case "tracer": exposure=.4f;width=6;haze=0;tint=Rose;break;
             case "burst": exposure=.265f;width=5;haze=0;tint=Rose;break;
             case "arc": exposure=.53f;width=12;haze=.68f;tint=Fire;break;
@@ -1025,6 +1046,15 @@ public sealed class FlightEffects : MonoBehaviour
             Sprite(Disc,x-dx*len*.5f,y-dy*len*.5f,len,r,angle,tracer);
             Sprite(Disc,x-dx*4,y-dy*4,12,r*.68f,angle,Color.white,.93f,true);
             Sprite(Glow,x,y,21,13,angle,tracer,.6f,true);
+            return;
+        }
+        if(s.pattern=="pod"){
+            Sprite(Glow,x-7*dx,y-7*dy,38,24,angle,Fire,.85f,true);
+            Sprite(Disc,x,y,22,13,angle,Iron);
+            Sprite(Disc,x,y,19,9,angle,Steel);
+            Sprite(Disc,x+4*dx,y+4*dy,13,10,angle,Fire);
+            Sprite(Disc,x+6*dx+dy,y+6*dy-dx,7,5,angle,Hot,.96f,true);
+            Sprite(Glow,x+5*dx,y+5*dy,27,21,angle,Fire,.72f,true);
             return;
         }
         if(s.pattern=="fuse"){

@@ -196,7 +196,7 @@ function actor(e){
 }
 // The Metal player reads the active prefix synchronously, before the next step.
 // Unrecognised types or larger waves take the complete JSON route.
-const tags=['','r','c','shell','flak','heavy','missile','lock','tracer','burst','sweep','follow','arc','wing','tail','m','b','p','s','l','f','a','g','h','w','v','t','d','x','u','z','fuse']
+const tags=['','r','c','shell','flak','heavy','missile','lock','tracer','burst','sweep','follow','arc','wing','tail','m','b','p','s','l','f','a','g','h','w','v','t','d','x','u','z','fuse','pod']
 let projectiles
 export function shotBuffer(){
   return projectiles??=new Float32Array(1024*10)
