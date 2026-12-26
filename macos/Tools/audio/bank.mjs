@@ -107,43 +107,44 @@ for (const m of missions) {
   }
   for (const win of [true,false]) {
     // Leave space for the room tail before the result screen pauses audio.
-    const spacing=win?.125:15/track.boss.bpm
+    const spacing=win?15/track.scenes[0].bpm:15/track.boss.bpm
     const sustain=win?.78:.25
     const notes=[['granDrum',win?0:-4,.68,0,0,win?.94:.44],['tuba',track.key,.37,0,0,win?1:.46]]
     // Retain the call sign even when a sortie ends before the first landmark.
     const [voice,signal]=track.order
     const motif=signal.replace(/[^1-9]/g,'')
-    const tune=win?[0,track.scenes[0].note(+motif[1])-track.key,7,12]:[7,3,2,0]
-    tune.forEach((n,i)=>notes.push([win?'brass':'cello',track.key+n,.34,.14,i*spacing,i===3?sustain:spacing]))
+    const tune=win?[0,track.scenes[0].note(+motif[1])-track.key,5,7]:[3,1,0,-5]
+    tune.forEach((n,i)=>notes.push([win?'horn':'cello',track.key+n,.34,.14,i*spacing,i===3?sustain:spacing]))
     const answer=(win?track.scenes[0]:track.boss).note
     const signoff=win?voice:track.boss.instrument
+    const responseAt=track.accents[1]*7.5/track.boss.bpm
     for(let i=0;i<3;i++) {
       const pitch=answer(+motif[(win?i:2-i)%motif.length])
-      notes.push([signoff,pitch,win?.26:.22,-.26,(.5+i)*spacing,spacing])
+      notes.push([signoff,pitch,win?.26:.22,-.26,responseAt+i*spacing,spacing])
     }
-    notes.push(['strings',track.key+(win?4:3),.29,-.46,3*spacing,sustain])
+    notes.push(['strings',track.key+(win?3:1),.29,-.46,3*spacing,sustain])
     notes.push(['strings',track.key+7,.26,.49,3*spacing,sustain])
     notes.push(['horn',track.key,.36,-.12,3*spacing,sustain])
-    if(win) notes.push(['cymbal',-3,.16,-.27,3*spacing,.78])
+    if(win) notes.push(['cymbal',-6,.085,-.27,3*spacing,.78])
     phrase(win?1.7:1.05,notes)
   }
 }
 
-// The opening 1–3–5–8 motif from the valley returns in two quieter settings.
-// Voicings are in semitones from A. Each pair of phrases occupies 16 bars.
+// A warning semitone over a pedal. The call hangs across the downbeat,
+// with the longer answer left to the lower desks after the field drums.
 const chords=[
-  [0,3,7], [-4,0,3], [-2,2,5], [0,3,7],
-  [5,8,12], [3,7,10], [-4,0,3], [-5,-1,2],
-  [0,3,7], [3,7,10], [5,8,12], [-2,2,5],
-  [-4,0,3], [-2,2,5], [0,4,7], [-5,-1,2]
+  [0,3,7], [0,1,7], [0,3,5], [-5,0,3],
+  [0,3,7], [1,5,8], [0,3,7], [-5,0,1],
+  [-4,0,3], [-5,0,2], [0,3,7], [0,1,7],
+  [1,5,8], [0,3,7], [-5,0,3], [-5,0,1]
 ]
 const calls=[
-  [0,3,7,12],[8,7,3],[5,10,9,5],[3,2,0],
-  [5,7,8,12],[10,7,3],[8,7,3,0],[2,5,4,-1],
-  [0,3,7,12],[15,14,10],[12,8,5,7],[10,9,5],
-  [8,12,15,12],[10,9,5,2],[4,7,12],[7,5,2,-1]
+  [0,1,0],[0,-5],[5,3,1],[0],
+  [0,0,3],[1,0],[0,-5],[],
+  [3,3,5],[2,0],[7,5,3],[1,0],
+  [5,3,1],[0,0,-5],[-5,0],[1]
 ]
-for(const [place,bpm] of [['base',94],['map',111],['bay',76]]) {
+for(const [place,bpm] of [['base',90],['map',106],['bay',72]]) {
   const bar=240/bpm
   const notes=[]
   const base=place==='base',map=place==='map'
@@ -154,8 +155,8 @@ for(const [place,bpm] of [['base',94],['map',111],['bay',76]]) {
       notes.push([name,pitch,level,pan,at+eighth*bar/8,duration*bar/8])
     const weight=base ? (rise?1:.84) : map?.88:.87
     add('cello',root,.36*weight,-.39,0,6.4)
-    add('strings',third,.19*weight,.54,.07,6.7)
-    add('strings',fifth,.22*weight,-.6,.15,6.8)
+    add('tremolo',third-12,.24*weight,.54,.07,6.7)
+    add('strings',fifth-12,.26*weight,-.6,.15,6.8)
     if(base || map) add('tuba',root,.25*weight,.1,0,4.5)
     if(base) {
       add('lowBrass',root,.32*weight,.26,.14,4)
@@ -164,17 +165,17 @@ for(const [place,bpm] of [['base',94],['map',111],['bay',76]]) {
       add('granDrum',-5,i%4===0?.72:.48,0,0,4.4)
       add('tremolo',third,.16*weight,.44,3.7,4.55)
       add('cello',fifth,.27*weight,-.49,4.2,3.9)
-      add('horn',root,.31*weight,-.23,4.1,3.74)
+      add('lowBrass',root,.35*weight,-.23,4.1,3.74)
       add('strings',root,.26*weight,.56,4,4.5)
       if(i%4!==3) add('field',-3,.15,.27,6,.78)
       add('granDrum',-2,.32,.22,4,2.9)
-      if(rise) add('violins',third,.125,.36,.06,6.6)
+      if(rise) add('tremolo',fifth-12,.17,.36,.06,6.6)
       if(i%4===3) add('roll',-3,.36,.27,7,.94)
       if(i%8===0) add('cymbal',-4,.09,-.35,0,4.3)
     }
     if(map || (base && rise)){
-      for(const k of [0,2,3,5,6]){
-        add(k%2?'bowUp':'bowDown',k===3?fifth-12:root-12,k===0?.36:.23,k%2?.42:-.45,k,.66)
+      for(const k of (i%2 ? [0,1,4,7] : [0,3,4,6])){
+        add(k%2?'bowUp':'bowDown',k===7?root-11:root-12,k===0?.36:.23,k%2?.42:-.45,k,.66)
         if(k===2 || k===6) add('field',k===2?-1:-3,.16,.26,k+.06,.68)
       }
       if(map) add('timpani',root+5,.29,.14,0,3)
@@ -182,19 +183,20 @@ for(const [place,bpm] of [['base',94],['map',111],['bay',76]]) {
     if(!map && !base){
       add('basses',root,.24,-.05,0,4.2)
       add('cello',root,.26,.32,4.15,3.9)
-      for(const k of [0,3,5]) add('bowDown',(k===3?fifth:root)-12,.23,-.21,k,.72)
+      add('lowBrass',root,.21,-.21,0,4.6)
+      if(i%2===0)add('granDrum',-6,.34,.1,0,3.4)
       if(i%4===2) add('anvil',-8,.057,.76,5.5,.6)
     }
     const theme=calls[i]
-    const times=theme.length===4?[0,2,3,5]:[0,3,5]
+    const times=theme.length===3?[0,4.5,6]:theme.length===2?[0,5]:theme.length?[0]:[]
     for(const [j,t] of times.entries()){
-      const duration=(times[j+1]??7.8)-t
+      const duration=(times[j+1]??7.75)-t
       if(!base && i%4===1) continue
       const pitch=theme[j]
-      const solo=base?'horn':map?'cello':(i%2?'strings':'horn')
-      add(solo,pitch,.39*weight,.12,t+.045,duration*.9)
-      if(base && (rise || j===3)) add('brass',pitch,.24,-.26,t+.11,duration*.86)
-      if(base && duration>1) add('strings',pitch,.21,-.34,t+.09,duration*.95)
+      const solo=base?'horn':map?'cello':'lowBrass'
+      add(solo,pitch,.42*weight,.12,t+.045,duration*.93)
+      if(base && (rise || !j)) add('lowBrass',pitch,.31,-.26,t+.11,duration*.88)
+      if(base && duration>2) add('strings',pitch-12,.24,-.34,t+.09,duration*.95)
     }
   }
   phrase(bar*chords.length,notes)
