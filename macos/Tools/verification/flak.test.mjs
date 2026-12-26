@@ -192,13 +192,13 @@ for(const mode of ['standard','ace']) {
       }
       assert.ok(g.bossSpawned,m.title)
       assert.equal(detonationCount,fired.size,m.title)
-      // On Ace the faster second battery now fires before the relay on route 2.
-      assert.equal(fired.size>0,!m.naval && (m.id!==2 || mode==='ace'),m.title)
+      // Test the land routes and the five navigable coasts, excluding open sea.
+      assert.equal(fired.size>0,!m.naval || [7,9,13,16,19].includes(m.id),m.title)
       if(fired.size)armedRoutes++
       distribution.push(fired.size)
     }
     assert.equal(distribution.length,22)
-    assert.equal(armedRoutes,mode==='ace'?14:13)
+    assert.equal(armedRoutes,19)
     t.diagnostic('Timed salvos by mission '+distribution.join(', '))
   })
 }

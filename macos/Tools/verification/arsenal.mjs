@@ -13,6 +13,7 @@ const combat=moduleUrl(absolute('../nativeRules/combat.mjs')
   .replace('return g.enemies[g.enemies.length-1]','observed.add(g.enemies.at(-1)); return g.enemies.at(-1)')
   .replace('g.shots.push(shot)','if(enemy) rounds++; g.shots.push(shot)')
   .replace("emit(g,'jet',e,1)","salvos.push({unit:e,weapon:'flame',pattern:'jet',shots:[]}); emit(g,'jet',e,1)")
+  .replace("    round.pattern='fuse'", "    salvos.push({unit:e,weapon:'flak',pattern:'fuse',shots:[round]}); round.pattern='fuse'")
   .replace('function fan(g, e,','function launch(g, e,')+`
 export const observed=new Set(), salvos=[]
 export let rounds=0
@@ -87,12 +88,19 @@ console.log('Round patterns', [...new Set(rows.flatMap(r=>Object.keys(r.patterns
 const names={fighter:'战斗机',courier:'补给运输机',bomber:'轰炸机',leader:'编队领机',raider:'编队僚机',rotor:'旋翼机',
   tank:'坦克',launcher:'导弹发射车',fort:'炮台',director:'火控站',depot:'地面设施',boat:'巡逻艇',submarine:'潜艇',sweep:'侧翼横扫'}
 names.burner='建筑喷火阵地'
+names.roofRocket='楼顶火箭组'
+names.longGun='远程重炮'
+names.lamp='探照灯'
+names.ambush='伪装炮位'
+names.infantry='战斗步兵'
+names.vacantMG='空置机枪阵地'
+names.fieldMG='岸防机枪'
 names.siege='双炮重坦'
 names.twinMG='双联防空机枪'
 names.cutter='高速突击艇'
 const weapons={tracer:'曳光弹',shell:'炮弹',flak:'高射弹',flame:'火焰'}
-const patterns={plain:'直射',pod:'旋翼机炮舱直射',burst:'点射',arc:'弧射',follow:'中路慢弹',sweep:'横扫',lock:'锁定',missile:'导弹',jet:'持续喷射'}
-const groups={fighter:'空中',bomber:'空中',tank:'地面',fort:'地面',depot:'地面',boat:'海上',sweep:'战术',boss:'首领'}
+const patterns={fuse:'定时空爆',plain:'直射',pod:'旋翼机炮舱直射',burst:'点射',arc:'弧射',follow:'中路慢弹',sweep:'横扫',lock:'锁定',missile:'导弹',jet:'持续喷射'}
+const groups={infantry:'地面',fighter:'空中',bomber:'空中',tank:'地面',fort:'地面',depot:'地面',boat:'海上',sweep:'战术',boss:'首领'}
 const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const num=n=>n.toLocaleString('zh-CN')
 const two=n=>String(n).padStart(2,'0')

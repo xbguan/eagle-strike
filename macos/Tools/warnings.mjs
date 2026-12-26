@@ -5,7 +5,7 @@ import { specialWarning } from './nativeRules/interdiction.mjs'
 export function warnings(g) {
   const marks=[]
   const {lock,tactic:t,time}=g
-  const fuse=g.assault&&g.nextFlak>time&&g.shots.find(s=>s.fuse)
+  const fuse=g.nextFlak>time&&g.shots.find(s=>s.fuse)
   if(!lock && !t && !g.counter && !g.interdiction && !fuse) return marks
   let progress=0,opacity=1
   function add(kind,x,y,rx,ry) {

@@ -9,6 +9,10 @@ public sealed class FlightPose : MonoBehaviour
   internal float roll,pitch,yaw;
   internal Transform turret, cradle;
   Transform gunners;
+  bool vacant;
+  internal bool HasCrew => gunners!=null && !vacant;
+  Transform bootL,bootR;
+  float gait;
   GameObject roofCover, loadedRocket;
   // Only sprayers own variants. Pooled units retain their mesh filters,
   // materials, gun joints and draw count across changes of scenery.
@@ -50,6 +54,40 @@ public sealed class FlightPose : MonoBehaviour
 
   public bool HasBatteries => port && starboard;
 
+  // Knees flex during swing. Counter-rotate the hips so the weapon recoil
+  // never slides the planted foot, even when aiming across the road.
+  internal void March(Actor unit,float time,Cue[] cues)
+  {
+    if(owner!=unit.id || time<crewTime){
+      owner=unit.id;
+      crewTime=time;
+      gait=(unit.id%13)*.78f;
+      kickAt=-1;
+    }
+    gait+=(time-crewTime)*Mathf.Min(20,unit.driveSpeed*.29f);
+    crewTime=time;
+    if(cues!=null)foreach(var cue in cues){
+      if(cue.source==owner && cue.type=="salvo")kickAt=time;
+    }
+    float kick=kickAt<0?0:Mathf.Sin(Mathf.PI*Mathf.Clamp01((time-kickAt)/.16f));
+    float run=Mathf.Clamp01(unit.driveSpeed/24);
+    float swing=Mathf.Sin(gait)*run,lift=Mathf.Cos(gait)*run;
+    float crouch=unit.suppressed?1:0;
+    float rise=10-1.37f*swing*swing-2.6f*crouch;
+    float brace=Mathf.Clamp01(unit.charge);
+    hull.localPosition=new Vector3(0,rise,kick*1.1f);
+    hull.localRotation=Quaternion.Euler(6*run+6*kick-23*crouch,8*swing,3*swing);
+    float bend=8*(1-brace)+69*crouch;
+    void Step(Transform hip,Transform boot,float side){
+      float knee=bend+54*Mathf.Max(0,lift*side);
+      hip.localRotation=Quaternion.Inverse(hull.localRotation)*
+        Quaternion.AngleAxis(side*(29*swing+9*(1-run))+knee*.5f,Vector3.right);
+      boot.localRotation=Quaternion.AngleAxis(-knee,Vector3.right);
+    }
+    Step(stepL,bootL,1);
+    Step(stepR,bootR,-1);
+  }
+
   // Pooled joints are evaluated from the current order and the baked rest
   // pose. A recovery, skipped frame or a fresh spawn cannot inherit a drop.
   internal void Deploy(Actor unit,float time)
@@ -85,6 +123,16 @@ public sealed class FlightPose : MonoBehaviour
   // on the following frames, always relative to the original pivot.
   internal void Recoil(Actor unit,float time,Cue[] cues)
   {
+    // The empty gun and the claimed gun keep the same id and traverse.
+    // An arriving rifleman is its only crew. Never conjure a second loader.
+    if(unit.model=="vacantMG"){
+      vacant=true;
+      if(gunners && gunners.gameObject.activeSelf)gunners.gameObject.SetActive(false);
+      turret.localPosition=turretRest;
+      kickAt=crewTime=-1;
+      return;
+    }
+    vacant=false;
     if(roofCover){
       if(facade!=null && facade.chapel!=unit.chapel){
         facade.shell.sharedMesh=unit.chapel?facade.stone:facade.mill;
@@ -115,7 +163,7 @@ public sealed class FlightPose : MonoBehaviour
     }
     if(gunners) WorkGun(unit,time,reset);
     if(kickAt<0)return;
-    float duration=unit.model=="twinMG"?.11f:.24f;
+    float duration=(unit.model=="twinMG"||unit.model=="fieldMG")?.11f:.24f;
     float t=(time-kickAt)/duration;
     if(t>=1){
       turret.localPosition=turretRest;
@@ -124,7 +172,7 @@ public sealed class FlightPose : MonoBehaviour
     }
     float stroke=t<.16f?Mathf.SmoothStep(0,1,t/.16f):Mathf.SmoothStep(1,0,(t-.16f)/.84f);
     float yaw=unit.angle-unit.aimAngle;
-    float depth=unit.model=="twinMG"||unit.model=="cutter"?.72f:unit.model=="siege"?2.3f:1.48f;
+    float depth=(unit.model=="twinMG"||unit.model=="fieldMG")||unit.model=="cutter"?.72f:unit.model=="siege"?2.3f:1.48f;
     turret.localPosition=turretRest+new Vector3(Mathf.Sin(yaw),0,Mathf.Cos(yaw))*(stroke*depth);
   }
 
@@ -147,7 +195,7 @@ public sealed class FlightPose : MonoBehaviour
     float crouch=Mathf.SmoothStep(0,1,Mathf.Min(1,cover*2));
     float descend=Mathf.SmoothStep(0,1,Mathf.Max(0,cover*2-1));
     // Rotate toward local -Z around the waist, independent of gun traverse.
-    var pivot=unit.model=="burner"||unit.model=="roofRocket"?new Vector3(8,-6,16):unit.model=="twinMG"?
+    var pivot=unit.model=="burner"||unit.model=="roofRocket"?new Vector3(8,-6,16):(unit.model=="twinMG"||unit.model=="fieldMG")?
       new Vector3(0,8,12):new Vector3(0,14,5);
     var lean=Quaternion.AngleAxis(-10*brace-26*crouch+2*idle,Vector3.right);
     gunners.localRotation=lean;
@@ -202,6 +250,8 @@ public sealed class FlightPose : MonoBehaviour
       case "loadedRocket": loadedRocket=joint.gameObject; break;
       case "cradle": cradle=joint; break;
       case "body": hull = joint; break;
+      case "leftBoot": bootL=joint; break;
+      case "rightBoot": bootR=joint; break;
       case "payload": payload=joint; payloadRest=joint.localPosition; break;
       case "brakes": brakes=joint; break;
       case "reflector": reflector=joint; break;

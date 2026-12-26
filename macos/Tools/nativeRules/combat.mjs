@@ -1,3 +1,5 @@
+import { deployInfantry,moveInfantry } from './infantry.mjs'
+import { deployFront,manPost,battery } from './frontline.mjs'
 import { announce, updateTactics, withSweeps } from './tactics.mjs'
 import { fleet } from './hangar.mjs'
 import { missions } from './campaign.mjs'
@@ -8,6 +10,7 @@ export { enableAssault,skipToBoss } from './assault.mjs'
 export { targets } from './valley-targets.mjs'
 
 const specs = {
+  infantry: { hp: 1, rx: 11, ry: 13, score: 50 },
   fighter: { hp: 3, rx: 32, ry: 25, score: 100 },
   bomber: { hp: 12, rx: 51, ry: 38, score: 300 },
   tank: { hp: 5, rx: 26, ry: 25, score: 200 },
@@ -86,7 +89,7 @@ export function createGame(width = 1200, missionId = 1, aircraft=fleet[0], mode=
     width, status: 'playing', time: 0, pendingTime: 0, distance: 0, kills: 0, score: 0,
     player: { x: 0, y: 650, hp: aircraft.armor, maxHp: aircraft.armor, bank: 0, weapon: '', power: 0, auxiliary: 0, invuln: 0, bombs: aircraft.bombs, cooldown: 0, volley:0 },
     enemies: [], falling: [], shots: [], bombs: [], pickups: [], events: [],
-    nextEncounter:0, interruptions:0, suppressedUntil:0, tactic:null, lock:null,
+    nextSquad:0,nextPatrol:0,nextBank:0,nextLamp:0,nextEncounter:0, interruptions:0, suppressedUntil:0, tactic:null, lock:null,
     mode, hits:0, disabled:0, spent:0, strafeAt:.0625, nextId: 1, nextWave: 0, nextTarget: 0, nextDrop: 11, dropIndex: 0, bossSpawned: false
   }
 }
@@ -172,6 +175,10 @@ function deploy(g) {
   const { targets, duration } = mission
   const units=s ? null : specialUnits[mission.id]
   const patrol=!s && !mission.side && g.mode!=='training'
+  if(patrol && !g.practice && g.time<duration && g.nextTarget<targets.length){
+    deployFront(g,spawn)
+    deployInfantry(g,spawn)
+  }
   const bossType=s ? (s.wave%10 ? 'plane' : 'wing') : mission.bossType
   if (s && g.nextTarget===targets.length) {
     g.nextTarget=0
@@ -182,7 +189,7 @@ function deploy(g) {
     if(g.assault && deployConvoy(g,base,spawn)) continue
     const D=base+(s?.lap || 0)
     const e=spawn(g, kind, x, 400 + g.distance - D, { D, armored, cooldown: 2.2 })
-    if(g.assault) specialSite(mission.id,base,e)
+    if(g.assault || patrol && (mission.id===2 || mission.id===14)) specialSite(mission.id,base,e)
     if (units?.launcher===base && kind==='tank' && !armored) {
       e.variant='launcher'
       if(g.assault && roofSites.includes(mission.id)) e.role='roofRocket'
@@ -204,7 +211,8 @@ function deploy(g) {
       e.role='heavy'
       e.hp=e.maxHp=10+Math.round(g.pressure*4)
     }
-    if(g.assault && (e.role==='twinMG' || e.role==='flame' || e.role==='roofRocket')) e.roofBroken=false
+    if(patrol)manPost(g,base,e)
+    if((patrol || g.assault) && (e.role==='twinMG' || e.role==='flame' || e.role==='roofRocket')) e.roofBroken=false
     if ((kind==='tank' && e.role!=='roofRocket') || kind==='boat') planDrive(e,base)
   }
   if (waves[g.nextWave]?.[0] <= g.time) {
@@ -256,8 +264,9 @@ function deploy(g) {
     g.escorts.push({id:g.nextId++, kind:'escort', x:0, y:845, side, hp:3, maxHp:3, angle:0, flash:0})
   }
   if (!g.bossSpawned && (s ? s.boss && !s.defeated : g.time >= duration)) {
-    const hp = s ? 215+s.level*14 : Math.round((specs.boss.hp + (mission.id-1)*9 + mission.chapter*8)*g.difficulty.durability)
+    let hp = s ? 215+s.level*14 : Math.round((specs.boss.hp + (mission.id-1)*9 + mission.chapter*8)*g.difficulty.durability)
     const span = {plane:111,wing:87,train:119,fort:124,tank:100,ship:121,carrier:99,disc:102,airship:122,mech:108}[bossType]
+    if(!s && !mission.side && mission.id>3 && g.mode!=='training')hp=Math.round(hp*(g.mode==='ace'?1.37:g.elite?1.29:1.28))
     // Give late flanks enough time to fire once against focused guns.
     // Damage to a battery still counts fully against the hull.
     const reinforced=!s && mission.id>6 && g.mode!=='training'
@@ -424,16 +433,22 @@ function playerAction(g, dt, input) {
   }
 }
 
-function fan(g, e, x, y, count, speed, spread, direction, pattern) {
+function fan(g, e, x, y, count, speed, spread, direction, pattern, ordnance, port) {
   // Ace alternates a fast front with a slower second line. Keep marked
   // salvos, missiles, sweeps and any short-range escape lane intact.
-  const secondLine=g.mode==='ace' && !pattern && e.kind==='boss' && count>=3 &&
+  const secondLine=!ordnance && g.mode==='ace' && !pattern && e.kind==='boss' && count>=3 &&
     e.volley%2===0 && y+205<g.player.y
   const battery=e.bossType || e.kind
   const aircraft=battery==='fighter' || battery==='plane' || battery==='wing'
-  const weapon=(aircraft && count<4) || e.role==='twinMG' ? 'tracer' : count>=4 || battery==='fort' || battery==='bomber' ? 'flak' : 'shell'
-  g.events.push({type:'salvo',source:e.id,kind:e.kind,weapon,x,y,heading:direction,pattern})
+  const weapon=ordnance || ((aircraft && count<4) || e.role==='twinMG' ? 'tracer' : count>=4 || battery==='fort' || battery==='bomber' ? 'flak' : 'shell')
+  g.events.push({type:'salvo',source:e.id,kind:e.kind,weapon,x,y,heading:direction,pattern,battery:ordnance?true:undefined,port})
   speed*=g.survival ? 1+g.survival.level*.023 : g.difficulty.velocity*(1+.15*g.pressure)
+  const main=!g.survival && !g.mission.side && g.mode!=='training'
+  if(main && e.kind==='fighter' && !pattern && g.mission.id>=3 && g.mission.objective!=='escort' &&
+     (g.mission.bossType!=='train' || g.time>40))speed*=1.12
+  if(main && e.kind==='boss'){
+    speed*=g.mode==='ace'?1.19:g.elite?1.14:1.24
+  }
   for (let i = 0; i < count; i++) {
     const angle = direction + (i - (count - 1) / 2) * spread
     // An odd split fan leaves a brief crossing window before the centre round.
@@ -442,6 +457,11 @@ function fan(g, e, x, y, count, speed, spread, direction, pattern) {
     const shot=shoot(g,x,y,Math.sin(angle)*velocity,Math.cos(angle)*velocity,true,weapon)
     shot.heading=angle
     shot.age=0
+    if(main && e.kind==='boss'){
+      shot.bossRound=true
+      // Slow heavy shells have a distinct orange core. Tracers always cost one.
+      if(weapon==='flak' || (g.mission.id>=4 && weapon==='shell'))shot.damage=2
+    }
     if (pattern) shot.pattern=centre ? 'follow' : pattern
     if (pattern==='sweep') {
       shot.y+=(i-1)*19
@@ -460,6 +480,10 @@ function fan(g, e, x, y, count, speed, spread, direction, pattern) {
       round.heading=angle
       round.age=0
       round.pattern='follow'
+      if(main){
+        round.bossRound=true
+        if(weapon==='flak' || (g.mission.id>=4 && weapon==='shell'))round.damage=2
+      }
     }
   }
 }
@@ -705,6 +729,7 @@ function barrage(g,e,target) {
 }
 
 export function attackTarget(g,e) {
+  if(e.patrol || e.bankSide)return g.player
   const ally = g.escorts[0]
   if (e.role==='interceptor') return ally && ally.y>e.y+140 ? ally : g.player
   return ally && ally.y>e.y+70 && (e.id+e.volley)%3===0 ? ally : g.player
@@ -725,7 +750,7 @@ function fireFort(g,e,target,count,locked=false) {
   // A delayed lock already advanced the volley counter during acquisition.
   const side=muzzleSide(e,locked)
   const light=e.role==='twinMG'
-  const reach=light ? 43 : 57.75
+  const reach=light ? 43 : e.role==='longGun' ? 78 : 57.75
   const yaw=e.aimAngle=fortYaw(e,target,side)
   const dx=Math.sin(yaw),dz=Math.cos(yaw)
   const x=e.x+reach*dx+side*dz
@@ -735,15 +760,16 @@ function fireFort(g,e,target,count,locked=false) {
   // Replace a battery volley with a single timed shell. The fuse is set
   // at the muzzle and cannot track the pilot or damage the ground.
   const delay=g.mode==='training'?1.52:g.elite?.91:1.16
-  const freeUntil=g.assault&&(g.mission.encounters[g.nextEncounter]?.[0]??g.mission.duration)
-  if(g.assault && freeUntil>g.time+delay+.16 && !light && !locked && target===g.player && !g.interdiction &&
+  const timed=g.assault || e.bankSide || e.role==='longGun'
+  const freeUntil=timed&&(g.mission.encounters[g.nextEncounter]?.[0]??g.mission.duration)
+  if(timed && freeUntil>g.time+delay+.16 && !light && !locked && target===g.player && !g.interdiction &&
      !g.lock && !g.tactic && !g.counter && !g.bossSpawned && !e.sentFlak &&
      g.time>=(g.nextFlak||0) && target.y-y>150 && g.shots.length<45) {
     const round=shoot(g,x,y,(target.x-x)/delay,(target.y-y)/delay,true,'flak')
     round.pattern='fuse'
     round.age=0
     round.fuse=delay
-    round.radius=g.elite?66:54
+    round.radius=e.role==='longGun'?92:g.elite?66:54
     round.aimX=target.x
     round.aimY=target.y
     round.heading=Math.atan2(round.vx,round.vy)
@@ -784,7 +810,7 @@ function attack(g, e) {
     e.cooldown=2.35
   } else if (e.role==='twinMG') {
     // Commit to the original crossing point. The pilot can dodge the burst.
-    if(g.assault) {
+    if(e.roofBroken===false) {
       const left=g.mode==='training' ? 3 : g.mode==='ace' ? 6 : g.elite ? 5 : 4
       e.burst={x:target.x,y:target.y,next:g.time,left}
     } else {
@@ -931,6 +957,8 @@ const groundDepth=Math.cos(Math.PI/6)
 
 // Preserve the existing combat class, ballistics, hit area and drops.
 export function unitModel(e) {
+  if(e.role==='lamp' || e.role==='longGun')return e.role
+  if(e.bankSide && e.role==='twinMG')return 'fieldMG'
   if (e.role==='diver' || e.role==='rangefinder' || e.role==='cutter' || e.role==='roofRocket' ||
       e.role==='minelayer' || e.role==='buoy' || e.role==='ambush') return e.role
   if (e.role==='interceptor' || e.role==='flanker') return 'raider'
@@ -1100,10 +1128,16 @@ function updateEnemy(g, e, dt) {
     e.x += Math.sin(e.angle)*dt*e.speed
   } else if (e.D != null) {
     e.y = 400 + g.distance - e.D
+    if(e.kind==='infantry')return moveInfantry(g,e,dt,fan)
+    if(e.variant==='vacantMG')return
     if(e.roofBroken) return
+    if(e.role==='lamp'){
+      e.aimAngle=-Math.sign(e.x)*(1.28+.71*Math.sin(e.age*.93+e.D))
+      return
+    }
     if (e.driveLength) drive(g,e,dt)
     if (e.role==='flame') {
-      if(!g.assault) flamePort(g,e)
+      if(e.roofBroken==null) flamePort(g,e)
       return
     }
     if (e.role==='rangefinder' || e.role==='ambush') return approachSpecial(g,e,dt)
@@ -1174,7 +1208,7 @@ function updateEnemy(g, e, dt) {
     return
   }
   const burst=e.burst
-  if (burst && g.time>=burst.next && !(g.assault && e.role==='twinMG')) {
+  if (burst && g.time>=burst.next && e.roofBroken==null) {
     if (e.role==='twinMG') {
       if (Math.hypot(burst.x-e.x,burst.y-e.y)>95) fireFort(g,e,burst,1)
     } else if (e.y<g.player.y-120 && e.y<burst.y-120) {
@@ -1195,7 +1229,7 @@ function updateEnemy(g, e, dt) {
       if (g.tactic || (cue && cue[0]-g.time<.8)) return
     }
     // Wingmen and supporting batteries yield to marked batteries and formation leaders in dense crossfire.
-    if ((e.slot || (e.D!=null && !e.armored)) && !g.survival && g.mode!=='training') {
+    if (!((e.role==='cutter' || e.role==='interceptor' || e.patrol) && !e.volley) && (e.slot || (e.D!=null && !e.armored)) && !g.survival && g.mode!=='training') {
       const linked=g.interdiction || g.tactic?.reply || g.tactic?.follow
       const reserve=g.crossfire && !linked ? (g.elite ? 4 : 2)+Math.floor(2*g.pressure) : 0
       // Reserve one formation slot for the first crossing. These planes
@@ -1220,6 +1254,10 @@ function damage(g, e, amount, hit, bomb=false) {
   e.flash = 0.075
   if(e.roofBroken===false && e.hp<=e.maxHp*.5) {
     e.roofBroken=true
+    if(e.role==='roofRocket' && !e.fired && !g.silenced){
+      g.silenced=true
+      announce(g,'发射阵地瘫痪 · 首领支援减慢')
+    }
     e.burst=e.jet=null
     if(g.lock?.source===e) g.lock=null
     g.events.push({type:'roof',source:e.id,kind:e.kind,x:e.x,y:e.y,size:30,ground:true,wreck:'gunhouse'})
@@ -1227,6 +1265,14 @@ function damage(g, e, amount, hit, bomb=false) {
   if (e.kind === 'boss' && e.hp <= e.maxHp / 2) e.phase = 2
   if (e.kind==='boss' && g.mission.id===22 && e.hp<=e.maxHp*.24) e.phase=3
   if (e.hp > 0) return
+  if(e.kind==='infantry' && e.gun.runner===e.id){
+    const relief=g.enemies.find(u=>u.hp>0 && u.gun===e.gun)
+    e.gun.runner=relief?.id
+  }
+  if(e.role==='longGun'){
+    g.silenced=true
+    announce(g,'远程重炮摧毁 · 首领支援减慢')
+  }
   if(e.convoy) stopConvoy(g,e)
   if (e.variant==='leader') {
     for (const wing of g.enemies) {
@@ -1266,7 +1312,7 @@ function damage(g, e, amount, hit, bomb=false) {
   }
   const {objective} = g.mission
   if (objective==='score') g.progress=g.score
-  if (objective==='strike' && e.D!=null && e.role!=='buoy') {
+  if (objective==='strike' && e.D!=null && e.role!=='buoy' && e.kind!=='infantry') {
     g.progress++
     if (e.armored) {
       g.breaches++
@@ -1279,7 +1325,7 @@ function damage(g, e, amount, hit, bomb=false) {
   if (objective==='intercept' && (e.kind==='fighter' || e.kind==='bomber')) g.progress++
   const scale = e.kind === 'boss' ? fortressScale(g.width) : 1
   g.events.push({ type: 'explode', points, x: e.x, y: e.y, size: specs[e.kind].rx * 1.22 * scale, scale, kind: e.kind,
-    falling,source:falling||breakup?e.id:undefined,
+    falling,source:falling||breakup||e.kind==='infantry'?e.id:undefined,heading:e.kind==='infantry'?e.angle:undefined,
     wreck:e.roofBroken ? 'gunhouse' : e.role==='flame' ? 'fort' : undefined, bossType:e.bossType, ground: e.D != null && e.kind!=='boat' })
   if (e.role==='convoy') {
     const event=g.events[g.events.length-1]
@@ -1303,7 +1349,8 @@ function hurt(g,shot) {
   const p = g.player
   if (p.invuln > 0) return
   p.invuln = g.difficulty.recovery
-  p.hp--
+  if(shot?.bossRound)p.invuln*=g.mode==='ace'?.68:g.elite?.75:.63
+  p.hp=Math.max(0,p.hp-(shot?.damage||1))
   g.hits++
   if(g.assault) {
     g.chain=0
@@ -1530,10 +1577,16 @@ function resolveShot(g, shot, dt) {
     return false
   }
   for (const e of g.enemies) {
-    if (submerged(e) || (e.armored && shot.weapon!=='c')) continue
+    if (submerged(e)) continue
     if (shot.weapon==='tail' && e!==shot.target) continue
     if (e.hp <= 0 || e.y < 0 || !touches(g, e, shot, 3)) continue
     if (shot.pierced===e) continue
+    if(e.armored && shot.weapon!=='c' && shot.weapon!=='heavy'){
+      g.events.push({type:'hit',pattern:'ricochet',kind:e.kind,x:shot.x,y:shot.y,size:6,weapon:shot.weapon})
+      damage(g,e,1/64,shot)
+      e.flash=.022
+      return false
+    }
     const amount = shot.weapon==='tail' ? (shot.damage || g.support.damage) :
       shot.weapon==='r' ? rocketDamage : shot.weapon==='c' ? 3 : shot.weapon==='heavy' ? 2 : 1
     impact(g,e,shot,amount)
@@ -1592,7 +1645,13 @@ function tick(g, dt, input) {
     // Preserve the opening and regrouping windows. Lock warnings and
     // travelling bullets run on the unscaled clock.
     if (push) g.cadence*=g.elite ? 1.1 : 1.05
-    g.bossCadence*=g.elite ? 1.16 : 1.08
+    if(assault){
+      const ramp=Math.min(1,(g.mission.id-1)/9)
+      // Leave room for the crossing train's first pair of salvos.
+      if(g.elite || g.mission.bossType!=='train' || g.time>40)g.cadence*=g.mode==='ace'?1.13+.11*ramp:g.elite?1.09+.06*ramp:1.06+.04*ramp
+      g.bossCadence*=g.mode==='ace'?1.17:g.elite?1.12:1.11
+    }
+    g.bossCadence*=g.elite ? 1.16 : 1.13
   }
   for (const e of g.enemies) updateEnemy(g, e, dt)
   resolveBombs(g, dt)
@@ -1618,6 +1677,9 @@ function tick(g, dt, input) {
   updateTactics(g,spawn,hurt,fireSweep)
   if(g.interdiction) resolveInterdiction(g,fan,spawn,hurt,fireFort)
   fireLockedGuns(g)
+  if(assault && g.bossSpawned){
+    for(const e of g.enemies)if(e.kind==='boss')battery(g,e,fan,fortressScale(g.width))
+  }
   if(g.counter) fireCounter(g,fan,spawn)
   g.enemies = g.enemies.filter(e => e.hp > 0 && e.y < 895)
   g.pickups = g.pickups.filter(item => {

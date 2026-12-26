@@ -251,7 +251,7 @@ export function clearApproach(g) {
 
 export function tacticLabel(g) {
   if(g.interdiction) return specialLabels[g.interdiction.source.role]
-  if(g.assault && g.nextFlak>g.time && g.shots.some(s=>s.fuse)) return '高射炮空爆 · 飞离引信圈'
+  if(g.nextFlak>g.time && g.shots.some(s=>s.fuse)) return '高射炮空爆 · 飞离引信圈'
   if(g.counter) return activePorts(g).length ? g.mission.gambit+' · 脱离锁定点' : '反击受阻 · 集中火力'
   if(g.tactic?.supply && !g.tactic.fired) return g.mission.operation+' · '+g.tactic.label
   if(g.tactic?.strafe && !g.tactic.fired) {
@@ -287,7 +287,9 @@ export function tacticLabel(g) {
     if (e.role==='cutter') hint='高速截击艇 · 避开第二轮点射'
     if (e.role==='flanker' && !e.volley) hint='两翼夹击 · 留意后发快弹'
     if (e.role==='interceptor' && g.escorts.length) hint='敌机切入航线 · 优先掩护友机'
-    if (e.role==='twinMG') hint=g.assault ? '机枪楼 · 横移避开点射' : '双联防空机枪 · 横移避开点射'
+    if (e.variant==='vacantMG')hint='步兵接近空炮位 · 提前拦截'
+    if (e.role==='longGun') return '远程重炮 · 摧毁可减慢首领支援'
+    if (e.role==='twinMG') hint=e.phase===1 ? '步兵接管炮位 · 注意侧射' : e.bankSide ? '岸防机枪 · 注意侧射' : e.roofBroken===false ? '机枪楼 · 横移避开点射' : '双联防空机枪 · 横移避开点射'
     if (e.role==='column' && !e.volley) hint='火力编队 · 提防两翼夹射'
     if (!e.variant) continue
     if (e.variant==='submarine') {

@@ -492,6 +492,11 @@ public sealed class FlightEffects : MonoBehaviour
             Rewards[rewardIndex]=new Reward{X=e.x,Y=e.y,Text="+"+e.points};
             rewardIndex=(rewardIndex+1)%Rewards.Length;
         }
+        if(e.kind=="infantry" && (e.type=="hit"||e.type=="explode")){
+            Add(Dirt,x,y,12,.28f,24,0,true);
+            if(e.type=="explode")Add(Dirt,x,y,21,.48f,19,.23f,true);
+            return;
+        }
         switch(e.type)
         {
             case "fire": muzzle=.058f; return;
@@ -513,7 +518,7 @@ public sealed class FlightEffects : MonoBehaviour
                 }
                 return;
             case "salvo":
-                float span=e.pattern=="missile"||e.pattern=="lock"?41:e.weapon=="shell"?33:e.weapon=="tracer"?17:24;
+                float span=e.kind=="infantry"?10:e.pattern=="missile"||e.pattern=="lock"?41:e.weapon=="shell"?33:e.weapon=="tracer"?17:24;
                 float mx=Mathf.Sin(e.heading)*span,my=Mathf.Cos(e.heading)*span;
                 Add(Flame,x,y,span*.83f,.093f);
                 Add(Flame,x+mx*.46f,y+my*.46f,span*.49f,.075f);
@@ -524,6 +529,16 @@ public sealed class FlightEffects : MonoBehaviour
                 }
                 return;
             case "hit":
+                if(e.pattern=="ricochet"){
+                    Add(Strike,x,y,12,.082f);
+                    for(int i=0;i<3;i++){
+                        Add(Shard,x,y,1.1f,.105f+Rand()*.08f,90);
+                        ref var chip=ref particles[(next+particles.Length-1)%particles.Length];
+                        chip.Vx=(i==0?-1:1)*(118+Rand()*124);
+                        chip.Vy=-30-Rand()*122;
+                    }
+                    return;
+                }
                 Add(Strike,x,y,e.size>24?32:20,.12f);
                 ref var hit=ref particles[(next+particles.Length-1)%particles.Length];
                 hit.Seed=e.weapon=="wing"?1:e.weapon=="tail"?2:e.weapon=="laser"?3:e.weapon=="flame"?4:0;
@@ -805,6 +820,14 @@ public sealed class FlightEffects : MonoBehaviour
     void FireControl(Actor u,Pilot p)
     {
         float charge=u.charge;
+        if(u.kind=="infantry"){
+            if(charge>0){
+                float x=u.x+18*Mathf.Sin(u.aimAngle),y=u.y+15.588457f*Mathf.Cos(u.aimAngle)-9;
+                Sprite(Glow,x,y,12+9*charge,12+9*charge,0,Fire,charge,true);
+            }
+            return;
+        }
+        if(u.model=="vacantMG")return;
         if(u.cargo)for(int i=0;i<2;i++)for(int side=-1;side<=1;side+=2){
             Sprite(Solid,u.x+side*4,u.y-41+8*i,11,6,side*.55f,Iron);
             Sprite(Solid,u.x+side*4,u.y-41+8*i,10,3,side*.55f,Blue);
@@ -1548,7 +1571,7 @@ public sealed class FlightEffects : MonoBehaviour
                 }
             }
             if(ready&&u.@lock){targeted=true;armored|=u.armored;}
-            if(u.grounded&&u.fall<=0){
+            if(u.grounded&&u.fall<=0&&u.kind!="infantry"){
                 float radius=u.kind=="tank"?32:42;
                 for(int side=-1;side<=1;side+=2){
                     float edge=u.x+side*radius;

@@ -120,13 +120,17 @@ test('bomb prediction includes lateral travel and one blast credits the original
   }
 })
 
+// Match the eastbound approach phase of the native station probe. Keep
+// this pilot lower for the full 30/55 Hz crossing, beyond the photo stop.
+const approachX=(id,time)=>id===15?530*Math.sin(time+2.2):600*Math.cos(time*1.1)
+
 test('the native bridge exposes each rail segment without changing ordinary or drill entries',()=>{
   const history=Object.fromEntries(missions.map(m=>[m.id,{score:100,stars:2,seconds:90}]))
   load(JSON.stringify({mode:1,standard:history}))
   for(const [id,,D] of routes) for(const entry of [0,4,5]) {
     let f=JSON.parse(start(id,entry,1422))
     for(let n=0;n<Math.ceil((D-450)/95*10) && f.status==='playing';n++) {
-      f=JSON.parse(tick(.1,600*Math.cos(f.time*1.1),720,0,0,0,true))
+      f=JSON.parse(tick(.1,approachX(id,f.time),720,0,0,0,true))
       if(entry===5) break
     }
     assert.equal(f.status,'playing')
@@ -146,7 +150,7 @@ test('multi-step frames attach the flash to the rendered barrel without redirect
     let f=JSON.parse(start(id,4,1422))
     let flashes=0
     while(f.status==='playing' && f.distance<D+400) {
-      const x=600*Math.cos(f.time*1.1)
+      const x=approachX(id,f.time)
       f=JSON.parse(tick(f.distance<D-480 ? .1 : 1/hz,x,720,0,0,0,true))
       step(g,f.advance,{x,y:720,mouse:true})
       assert.equal(f.player.hp,g.player.hp)
@@ -167,6 +171,7 @@ test('multi-step frames attach the flash to the rendered barrel without redirect
         flashes++
       }
     }
+    assert.ok(f.distance>=D+400,'incomplete crossing on route '+id+' at '+hz+' Hz')
     assert.ok(flashes>0,'no rail salvo on route '+id)
   }
 })

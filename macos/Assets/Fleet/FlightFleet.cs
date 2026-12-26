@@ -85,9 +85,20 @@ public sealed class FlightFleet : MonoBehaviour
   {
     if (catalog.TryGetValue(key, out var known)) return known;
     if (!alloy) alloy = Resources.Load<Shader>("Airframes/Alloy");
+    if(key=="infantry"){
+      var fabric=new Material(alloy){name="infantry"};
+      fabric.SetFloat("_Gloss",8);
+      Part Joint(string name,int parent,float x,float y){
+        GunDetail.Rifleman(name,out var vertices,out var triangles);
+        return new Part{name=name,parent=parent,position=new Vector3(x,y,0),scale=Vector3.one,
+          rotation=Quaternion.identity,mesh=BuildMesh("infantry/"+name,vertices,triangles),skin=fabric};
+      }
+      return catalog[key]=new[]{Joint("body",-1,0,10),Joint("leftStep",0,-2,0),Joint("rightStep",0,2,0),
+        Joint("leftBoot",1,0,-5),Joint("rightBoot",2,0,-5)};
+    }
     // The fixed site uses the launcher's material slots and hierarchy only.
     // Replace all three vehicle meshes before creating any GPU resources.
-    string source=key=="roofRocket"?"launcher":key;
+    string source=key=="roofRocket"?"launcher":key=="fieldMG"||key=="vacantMG"?"twinMG":key=="lamp"||key=="longGun"?"fort":key;
     var asset = Resources.Load<TextAsset>("Airframes/" + source);
     if (!asset || !alloy) throw new InvalidDataException("Missing flight resources for " + key);
     using (var r = new BinaryReader(new MemoryStream(asset.bytes)))
@@ -113,6 +124,7 @@ public sealed class FlightFleet : MonoBehaviour
         float radius = p.name == "propeller" ? RotorSweep(ref vertices, ref triangles) : 0;
         if (key=="roofRocket" && p.name=="rack") p.name="turret";
         if (key=="roofRocket" && p.name=="missile") p.name="loadedRocket";
+        if(key=="lamp")GunDetail.Searchlight(p.name,ref p.position,ref vertices,ref triangles);
         if (p.name == "body" && GunDetail.Emplacement(key,ref vertices,ref triangles,out var lid,out var lidFaces))
           roof=new Part { name="roofCover",parent=i,scale=Vector3.one,rotation=Quaternion.identity,
             mesh=BuildMesh(key+"/roofCover",lid,lidFaces) };
@@ -214,6 +226,7 @@ public sealed class FlightFleet : MonoBehaviour
   {
     var pose = obj.GetComponent<FlightPose>();
     if (pose.turret) pose.Recoil(boss,time,impacts);
+    if (boss.kind=="infantry") pose.March(boss,time,impacts);
     if (pose.payload || pose.signal || pose.netL) pose.Deploy(boss,time);
     foreach (var prop in pose.props)
     {

@@ -13,9 +13,9 @@ const width=Math.fround(800*16/9)
 const seen=new Set(), totals={}
 let frames=0,samples=0,wins=0
 const depth=Math.cos(Math.PI/6)
-const fixed=new Set(['depot','fort'])
+const fixed=new Set(['depot','fort','vacantMG'])
 const rotating=new Set(['tank','launcher'])
-const kinds=['tank','launcher','boat','submarine','depot','fort']
+const kinds=['infantry','vacantMG','tank','launcher','boat','submarine','depot','fort']
 bridge.shotBuffer()
 // A successful pilot often destroys both variants before their special actions.
 const probes=[6,8].map(id=>({id,mode:1,ticks:1200,probe:true}))
@@ -47,7 +47,7 @@ for(const {mode,id,ticks,controls,probe} of [...runs,...probes]){
       throw Error(key+' diverged at tick '+tick)
     for(const e of game.enemies){
       const u=state.units.find(a=>a.id===e.id)
-      const label=e.variant||e.kind
+      const label=e.role==='roofRocket'?'depot':e.variant||e.kind
       if(!u || u.kind!==e.kind || u.x!==e.x || u.y!==e.y || u.angle!==e.angle ||
         u.aimAngle!==(e.aimAngle??e.angle) || u.driveSpeed!==(e.driveSpeed||0) ||
         u.grounded!==(e.D!=null) || !Number.isFinite(u.x+u.y+u.angle+u.aimAngle+u.driveSpeed))
@@ -62,7 +62,8 @@ for(const {mode,id,ticks,controls,probe} of [...runs,...probes]){
       }
       if(e.role==='column')assert.equal(u.model,e.slot?'raider':'leader')
       if(e.D==null)continue
-      const model=e.role==='cutter'?'cutter':e.role==='twinMG'?'twinMG':e.role==='flame'?'burner':e.role==='heavy'?'siege':label==='fort'&&e.armored?'director':label
+      const model=['roofRocket','lamp','ambush','longGun'].includes(e.role)?e.role:e.bankSide && e.role==='twinMG'?'fieldMG':
+        e.role==='cutter'?'cutter':e.role==='twinMG'?'twinMG':e.role==='flame'?'burner':e.role==='heavy'?'siege':label==='fort'&&e.armored?'director':label
       if(u.model!==model)throw Error(key+' wrong model '+label)
       if(e.role==='flame')assert.deepEqual(u.jet,e.jet||undefined)
       if(t.previousX!=null){

@@ -258,6 +258,15 @@ public sealed partial class Sortie : MonoBehaviour {
     PrimeModel("bomber",2);
     PrimeModel("courier",1);
     PrimeModel("director",1);
+    if((kind==0||kind==3||kind==4) && menu.index!=0){
+      PrimeModel("infantry",2);
+      PrimeModel("vacantMG",1);
+    }
+    if(id>=21)PrimeModel("longGun",1);
+    if(id==2||id==14)PrimeModel("ambush",1);
+    if(id==9||id==15)PrimeModel("lamp",1);
+    if(id==1||id==4||id==7||id==9||id==13||id==14||id==16||id==19)PrimeModel("fieldMG",1);
+    if(!selected.naval&&id>=12)PrimeModel("roofRocket",2);
     PrimeModel("rotor",1);
     if(!selected.naval){
       PrimeModel("twinMG",1);
@@ -278,10 +287,8 @@ public sealed partial class Sortie : MonoBehaviour {
     rules.Start(id,kind);
     if(frame.support.weapon=="wing")PrimeModel("wingman",2);
     if(frame.assault){
-      if(!selected.naval)PrimeModel("roofRocket",1);
       if(id==3||id==8||id==19||id==22)PrimeModel("diver",2);
       if(id==15||id==18||id==21||id==22)PrimeModel("rangefinder",1);
-      if(id==2||id==14)PrimeModel("ambush",1);
       if(id==8||id==19){
         PrimeModel("minelayer",1);
         PrimeModel("buoy",3);
@@ -428,6 +435,14 @@ public sealed partial class Sortie : MonoBehaviour {
     flashAge=Mathf.Max(0,flashAge-dt);
     shake=Mathf.Max(0,shake-dt*23);
     foreach(var e in f.events) {
+      if(e.type=="explode" && e.kind=="infantry"){
+        if(active.TryGetValue(e.source,out var man)){
+          active.Remove(e.source);
+          fallen.Add(new Fallen{man=man,impact=e,start=f.time,distance=f.distance});
+        }
+        sound.Play("hit",e.size,e.x);
+        continue;
+      }
       if(e.type=="blast"||e.type=="crash"||e.type=="explode"&&e.kind=="boss")shake=Mathf.Max(shake,Mathf.Min(8,e.size/13));
       if(e.type=="hurt"){shake=Mathf.Max(4,shake);hurtAge=.31f;}
       if(e.type=="chain" && e.kind=="mount")shake=Mathf.Max(3,shake);
@@ -459,6 +474,31 @@ public sealed partial class Sortie : MonoBehaviour {
     }
   }
   Actor lastBoss;
+  struct Fallen {
+    public GameObject man;
+    public Cue impact;
+    public float start,distance;
+  }
+  readonly List<Fallen> fallen=new List<Fallen>(4);
+  void DrawFallen(){
+    for(int i=fallen.Count-1;i>=0;i--){
+      var body=fallen[i];
+      var e=body.impact;
+      float y=e.y+frame.distance-body.distance;
+      if(y>850){
+        Recycle(body.man);
+        fallen.RemoveAt(i);
+        continue;
+      }
+      float t=Mathf.Clamp01((frame.time-body.start)/.36f);
+      float side=(e.source&1)==0?-1:1;
+      float roll=side*Mathf.SmoothStep(0,89,t);
+      float lift=4.8f*Mathf.Abs(Mathf.Sin(roll*Mathf.Deg2Rad));
+      body.man.transform.SetPositionAndRotation(FlightSpace.At(e.x,y-.5f*lift,25+lift),
+        Quaternion.Euler(0,-e.heading*Mathf.Rad2Deg+side*18*t,roll));
+      if(t>=.75f && !charred.Contains(body.man))BurnHull(body.man,.29f);
+    }
+  }
   readonly HashSet<GameObject> charred=new HashSet<GameObject>();
   MaterialPropertyBlock scorch;
   static readonly int charId=Shader.PropertyToID("_Char");
@@ -541,11 +581,13 @@ public sealed partial class Sortie : MonoBehaviour {
       if(brokenCars.Count!=0)CoastWrecks(f.units);
     }
     seen.Clear();
+    if(fallen.Count!=0)DrawFallen();
     foreach(var a in f.units){
       if(a.kind=="boss")lastBoss=a;
       seen.Add(a.id);
       if(!active.TryGetValue(a.id,out var obj)){
-        obj=pool.TryGetValue(a.model,out var q)&&q.Count>0?q.Pop():fleet.Create(a.model);
+        string key=a.model=="fieldMG" && a.phase==1?"vacantMG":a.model;
+        obj=pool.TryGetValue(key,out var q)&&q.Count>0?q.Pop():fleet.Create(key);
         obj.SetActive(true);
         active.Add(a.id,obj);
         var initial=obj.GetComponent<FlightPose>();
@@ -616,6 +658,8 @@ public sealed partial class Sortie : MonoBehaviour {
     while(left-->0)Recycle(fleet.Create(kind));
   }
   void ClearActors() {
+    foreach(var body in fallen)Recycle(body.man);
+    fallen.Clear();
     foreach(var car in brokenCars){
       car.transform.SetParent(null,false);
       Recycle(car);

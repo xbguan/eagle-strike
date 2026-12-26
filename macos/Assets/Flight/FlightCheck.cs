@@ -759,6 +759,41 @@ public sealed partial class Sortie {
               break;
             }
           }
+          if(!live&&run.mode==1){
+            foreach(var u in frame.units){
+              if((u.model=="infantry"||u.model=="vacantMG")&&u.y>120&&u.y<660){
+                var actor=active[u.id].GetComponent<FlightPose>();
+                if(!actor||(u.model=="infantry"? !actor.hull||!actor.stepL||!actor.stepR : !actor.turret||actor.HasCrew))throw new Exception("Ground model "+u.model);
+                string phase=u.model=="vacantMG"?"vacant":u.driveSpeed>0?"running":u.charge>0?"aiming":"cover";
+                if(seenModels.Add(phase)){
+                  Photograph("ground-"+phase);
+                  var camera=cam.transform;
+                  var pos=camera.position;var rotation=camera.rotation;float size=cam.orthographicSize;
+                  camera.rotation=Quaternion.Euler(38,18,0);
+                  camera.position=FlightSpace.At(u.x,u.y,22)-camera.forward*580;
+                  cam.orthographicSize=85;
+                  yield return end;
+                  Photograph("detail-"+phase);
+                  camera.SetPositionAndRotation(pos,rotation);cam.orthographicSize=size;
+                  yield return end;
+                  Debug.Log($"NATIVE_GROUND {phase} stage={run.id} x={u.x:F2} y={u.y:F2}");
+                }
+              }
+              if(u.model!="fieldMG"&&u.model!="lamp"&&u.model!="longGun"&&u.model!="roofRocket")continue;
+              if(u.y<145||u.y>610||u.roofBroken)continue;
+              var pose=active[u.id].GetComponent<FlightPose>();
+              if(!pose.turret || Mathf.Abs(Mathf.DeltaAngle(pose.turret.localEulerAngles.y,(u.angle-u.aimAngle)*Mathf.Rad2Deg))>.1f)
+                throw new Exception("Battery turn "+u.model);
+              if(u.model=="lamp"){
+                if(!u.suppressed&&!weatherLayer.enabled)throw new Exception("Unlit lamp");
+              }else if(!pose.HasCrew)throw new Exception("Unstaffed "+u.model);
+              string key="front-"+u.model+"-"+run.id;
+              if(seenModels.Add(key)){
+                Photograph(key);
+                Debug.Log("NATIVE_FRONT "+key);
+              }
+            }
+          }
           if(!live&&run.route==4){
             foreach(var u in frame.units){
               if(u.y>35&&u.y<690&&(u.model=="roofRocket"||u.model=="twinMG"||u.model=="burner")){

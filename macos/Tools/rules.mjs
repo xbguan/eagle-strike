@@ -171,13 +171,19 @@ function actor(e){
   const dy=g.player.y-e.y
   let charge,aim
   if(boss&&e.y>35)charge=1-e.cooldown/(.52*g.bossCadence)
-  else if(e.pods&&e.y>35&&dy>95){
+  else if(e.kind==='infantry'){
+    if(g.time>=g.suppressedUntil && !g.lock && !g.tactic && dy>=135 && e.y>=36)charge=e.cooldown/(g.elite?.42:.56)
+  }else if(e.pods&&e.y>35&&dy>95){
     charge=1-e.cooldown/(.48*g.cadence)
     if(charge>0)aim=attackTarget(g,e)
   }else if(e.variant==='launcher'&&!e.roofBroken){
     if(g.lock?.source===e)charge=(g.time-g.lock.start)/g.lock.delay
   }else if(e.D!=null&&e.kind!=='depot'&&g.time>=g.suppressedUntil&&e.cooldown>0&&
            (dy>95||g.pressure>=.27&&dy< -185&&e.y<735))charge=1-e.cooldown/(.38*g.cadence)
+  if(boss && e.sight){
+    charge=Math.max(charge||0,1-(e.nextBeat-g.time)/.36)
+    aim=e.sight
+  }
   if(e.signal){
     charge=e.signal
     aim={x:e.markX,y:e.markY}
@@ -191,7 +197,7 @@ function actor(e){
     span:rack?rack[1].offset*(boss?fortressScale(g.width):1):0,port:rack?.[0].hp,starboard:rack?.[1].hp,
     capacity:rack?.[0].maxHp,pulseSide:e.pulseSide,missiles:boss&&(e.bossType==='airship'||g.mission.id===21)&&e.volley%2===1,
     aimAngle:e.aimAngle??e.angle,driveSpeed:e.driveSpeed||0,sortieAge:e.flight?e.age:0,
-    hp:e.hp,maxHp:e.maxHp,broken:!!e.broken,x:e.x,y:e.y,altitude,angle:e.angle,phase:e.phase,flash:e.flash,deploy:e.deploy,fired:!!e.fired,dive:e.dive,
+    hp:Math.ceil(e.hp),maxHp:e.maxHp,broken:!!e.broken,x:e.x,y:e.y,altitude,angle:e.angle,phase:e.phase,flash:e.flash,deploy:e.deploy,fired:!!e.fired,dive:e.dive,
     spin:e.spin,drift:e.drift,grounded:e.fall>0?onLand(g.mission,e.x,e.y,g.distance):e.D!=null,fall:e.fall,armored:!!e.armored,lock:!!((e.armored||e.D!=null||e.mounts)&&g.player.bombs&&!g.bombs.length&&inBlastZone(g,e)),left:rack?.[0]?.hp!==0,right:rack?.[1]?.hp!==0}
 }
 // The Metal player reads the active prefix synchronously, before the next step.
@@ -229,7 +235,7 @@ function frame(advance=0){
   const goal=s?'生存　'+Math.floor(g.time)+' 秒':'★ '+m.action+' '+Math.min(g.progress,m.quota)+'/'+m.quota+
     (m.breachQuota?'   破甲 '+g.breaches+'/'+m.breachQuota:'')+(benefit?'　'+benefit:'')
   const armored=g.enemies.some(e=>e.armored&&e.y>10&&e.y<720)
-  const power=armored&&p.weapon!=='c'?(p.bombs?'盾标出现 ✓ 时投弹破甲':'盾标目标 · 需炸弹或穿甲炮'):
+  const power=armored&&p.weapon!=='c'?(p.bombs?'盾标出现 ✓ 时投弹破甲':'普通弹微伤 · 请用穿甲炮'):
     p.power>0?ordnance[p.weapon]+'  '+Math.ceil(p.power)+'s':g.pickups.some(item=>item.kind==='power')?'拾取蓝色武器箱':''
   const progress=b?b.hp/b.maxHp:s?(g.time-s.start)/(s.until-s.start):g.time/m.duration
   const packed=writeShots(g.shots)

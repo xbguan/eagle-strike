@@ -198,7 +198,9 @@ export function resolveInterdiction(g,fan,spawn,hurt,fireFort) {
     })
   } else {
     const air=e.role==='diver'
-    const count=Math.min(air?2:3,capacity(g))
+    // Honour a committed ground warning even when an air wave has just
+    // occupied the last free slot. Only one marked shot gets priority.
+    const count=Math.min(air?2:3,Math.max(air?0:1,capacity(g)))
     if(count && Math.hypot(gun.x-g.player.x,gun.y-g.player.y)>132 && c.y>gun.y+86) {
       if(gun.kind==='fort') fireFort(g,gun,c,count)
       else fan(g,gun,gun.x,gun.y,count,air?275:227,air?.14:.23,Math.atan2(c.x-gun.x,c.y-gun.y),air?'burst':'lock')

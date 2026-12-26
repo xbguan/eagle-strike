@@ -7,6 +7,7 @@ public sealed partial class Sortie {
   Texture2D alert;
   float hurtAge,flashAge;
   static readonly int weatherParams=Shader.PropertyToID("_Weather");
+  static readonly int lampParams=Shader.PropertyToID("_Lamp");
   void PrepareWeather(){
     // Static seeds and corners. Metal moves the rain, flurries and searchlights.
     var sky=new GameObject("Route weather");
@@ -36,6 +37,16 @@ public sealed partial class Sortie {
   void Sky(FlightFrame f,float t){
     string theme=selected.theme;
     int layer=theme=="snow"||theme=="ice"||theme=="alpine"?1:theme=="storm"||theme=="delta"?2:theme=="night"||theme=="harbor"?3:0;
+    // The surveyed light pits are over one viewport apart.
+    if(layer==3){
+      layer=0;
+      foreach(var unit in f.units){
+        if(unit.model!="lamp"||unit.suppressed)continue;
+        weather.SetVector(lampParams,new Vector4(unit.x,unit.y,Mathf.Sin(unit.aimAngle),Mathf.Cos(unit.aimAngle)));
+        layer=3;
+        break;
+      }
+    }
     bool on=layer!=0;
     if(weatherLayer.enabled!=on)weatherLayer.enabled=on;
     if(on)weather.SetVector(weatherParams,new Vector4(t,f.distance,layer,FlightSpace.Width));

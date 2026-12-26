@@ -6,7 +6,7 @@ const script=readFileSync(url,'utf8').replace(/from '([^']+)'/g,(_,s)=>"from '"+
 const rules=await import('data:text/javascript;base64,'+Buffer.from(script+'\nexport const live=()=>g').toString('base64'))
 const buffer=rules.shotBuffer(),{names}=JSON.parse(rules.shotNames())
 const runs=JSON.parse(readFileSync(new URL('./replays.json',import.meta.url))).runs
-let racks=0,charging=0
+let racks=0,charging=0,secondary=0
 let frames=0,shots=0,largest=0,unpacked=0,packed=0
 const categories=new Set()
 for(const run of runs){
@@ -32,7 +32,14 @@ for(const run of runs){
         assert.equal(unit.span,rack[1].offset)
         racks++
         if(!e.mounts)continue
-        const charge=e.y>35?Math.max(0,Math.min(1,1-e.cooldown/(.52*g.bossCadence))):0
+        const primary=e.y>35?1-e.cooldown/(.52*g.bossCadence):0
+        const battery=e.sight?1-(e.nextBeat-g.time)/.36:0
+        if(e.sight){
+          assert.equal(unit.aimX,e.sight.x)
+          assert.equal(unit.aimY,e.sight.y)
+          secondary++
+        }
+        const charge=Math.min(1,Math.max(0,primary,battery))
         assert.equal(unit.charge,charge)
         if(charge>0)charging++
       }
@@ -57,7 +64,8 @@ for(const run of runs){
   }
   assert.equal(rules.live().status,'won')
 }
-assert(racks>0&&charging>0)
+assert(racks>0&&charging>0&&secondary>0)
+console.log('PASS',secondary,'secondary battery sights')
 console.log('PASS',racks,'battery samples including',charging,'boss charge cues')
 console.log('PASS',runs.length,'sorties',frames,'steps',shots,'projectiles. Peak',largest,[...categories].join(' '))
 console.log('Every 120 steps, JSON code units',unpacked,'to',packed,'with separate Float32 projectile buffer')

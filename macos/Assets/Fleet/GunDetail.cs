@@ -276,6 +276,38 @@ internal sealed class GunDetail
       Quad(Rim(i,radius,z),Rim(i,rear,end),Rim(i+1,rear,end),Rim(i+1,radius,z),color);
   }
 
+  public static void Searchlight(string part,ref Vector3 position,ref byte[] vertices,ref int[] triangles)
+  {
+    var light=new GunDetail();
+    if(part=="body"){
+      light.Block(0,2,0,46,5,39,0x544f40);
+      light.Block(0,5,0,35,3,33,0x333b36);
+      light.Block(0,9,0,22,8,22,0x546357);
+      for(int side=-1;side<=1;side+=2){
+        light.Block(side*18,6,12,8,8,13,0x62604b);
+        light.Block(side*18,10,12,9,1,14,0x898368);
+        light.Block(side*18,10,12,3,1.5f,15,0x384339);
+      }
+    }else{
+      position=new Vector3(0,24,0);
+      light.Block(0,-11,0,36,4,13,0x455248);
+      for(int side=-1;side<=1;side+=2){
+        light.Block(side*16,-5,0,4,17,8,0x637063);
+        light.Block(side*18,0,0,3,6,6,0x393f38);
+      }
+      light.Tube(-14,-11,14,14,0x35403c);
+      light.Tube(-11,9,13,13,0x697366);
+      light.Tube(9,13,13,7,0x484f45);
+      light.Tube(13,13,7,0,0x363c31);
+      light.Tube(-14,-14,0,12,0xfff8d1);
+      light.Tube(-14,-14,12,0,0xfff8d1);
+      for(int i=-2;i<=2;i++)
+        light.Block(0,i*4,-14.2f,22-Mathf.Abs(i)*2,.7f,1,0x8e9177);
+    }
+    vertices=light.stream.ToArray();
+    triangles=light.indices.ToArray();
+  }
+
   void Projector(bool rocket)
   {
     Tube(0,0,3.8f,5.2f,0xd5a752);
@@ -297,6 +329,20 @@ internal sealed class GunDetail
 
   public static void Weapon(string key,string part,ref Vector3 position,ref byte[] vertices,ref int[] triangles)
   {
+    if(key=="longGun"){
+      var battery=new GunDetail();
+      battery.stream.Write(vertices,0,vertices.Length);
+      battery.indices.AddRange(triangles);
+      for(int side=-1;side<=1;side+=2){
+        battery.Block(side*5.5f,14.3f,-64,4.6f,4.6f,26,0x484f48);
+        battery.Block(side*5.5f,14.3f,-75,6,6,6,0x303833);
+        battery.Block(side*5.5f,14.3f,-69,5,5,2,0xc1ad76);
+        battery.Block(side*14,11,-14,13,19,3,0x655f4f);
+      }
+      vertices=battery.stream.ToArray();
+      triangles=battery.indices.ToArray();
+      return;
+    }
     if(key!="burner" && key!="twinMG" && key!="roofRocket")return;
     var gun=new GunDetail();
     if(part=="loadedRocket"){
@@ -328,8 +374,8 @@ internal sealed class GunDetail
   public static bool Crew(string key,byte[] vertices,ref int[] triangles,out byte[] people,out int[] faces)
   {
     people=null; faces=null;
-    bool single=key=="twinMG";
-    int expected=single?940:key=="fort"?1108:key=="director"?1184:key=="burner"?304:key=="roofRocket"?216:0;
+    bool single=key=="twinMG" || key=="fieldMG" || key=="vacantMG";
+    int expected=single?940:key=="fort"||key=="longGun"?1108:key=="director"?1184:key=="burner"?304:key=="roofRocket"?216:0;
     if(expected==0 || vertices.Length!=expected*Stride)return false;
     var crew=new GunDetail();
     if(key=="burner" || key=="roofRocket")crew.NozzleOperator();
@@ -370,9 +416,85 @@ internal sealed class GunDetail
         }
       }
     }
+    // Kneeling ammunition handler at the belt feed or launch tube.
+    if((single && key!="vacantMG") || key=="roofRocket"){
+      var loader=new GunDetail();
+      loader.NozzleOperator();
+      int offset=(int)crew.stream.Position/Stride;
+      var data=loader.stream.ToArray();
+      using(var r=new BinaryReader(new MemoryStream(data))){
+        for(int i=0;i<data.Length/Stride;i++){
+          var point=new Vector3(r.ReadSingle()-24,r.ReadSingle()+(single?13:0),r.ReadSingle()-4);
+          var normal=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+          int rgb=(r.ReadByte()<<16)|(r.ReadByte()<<8)|r.ReadByte();
+          r.ReadByte();r.ReadSingle();r.ReadSingle();
+          crew.Vertex(point,normal,rgb);
+        }
+      }
+      foreach(int index in loader.indices)crew.indices.Add(offset+index);
+      crew.Block(-10,single?12:-2,6,9,3,4,0xa48954);
+    }
     people=crew.stream.ToArray();
     faces=crew.indices.ToArray();
     return true;
+  }
+
+  // Riflemen use the same vertex stream and scale as the fixed gun crews.
+  // The upper body pivots at the belt. The muzzle is 18 forward, 18 high.
+  public static void Rifleman(string part,out byte[] vertices,out int[] triangles)
+  {
+    var man=new GunDetail();
+    if(part=="body")man.RifleTeamKit();
+    else if(part=="leftStep" || part=="rightStep"){
+      man.Block(0,-2,0,3.8f,6,4.5f,0x535941);
+      man.Block(part=="leftStep"?-1.8f:1.8f,-2,0,1,3,3,0x736e52);
+    }else{
+      man.Block(0,-1.5f,0,3.4f,4.6f,3.7f,0x585943);
+      man.Block(0,-2.5f,0,3.6f,2,4,0x786848);
+      man.Block(0,-4,-1,3.7f,2.4f,6,0x302b23);
+    }
+    vertices=man.stream.ToArray();
+    triangles=man.indices.ToArray();
+  }
+
+  void RifleTeamKit()
+  {
+    // Field tunic, belt, canvas pack, blanket roll, webbing and pouches.
+    Block(0,4,0,8,10,5,0x697553);
+    Block(0,1,0,9,1.8f,6,0x473821);
+    Block(0,5,3.5f,7,7,3.4f,0x766344);
+    Block(0,8.5f,3.8f,10,2.4f,3.6f,0x928366);
+    for(int side=-1;side<=1;side+=2){
+      Block(side*2.7f,8.6f,3.8f,1,2.6f,4,0x423722);
+      Block(side*2.7f,5.2f,-2.5f,1.1f,8.3f,1.1f,0xbaa16a);
+      Block(side*2.7f,1.5f,-3.3f,3,2.6f,1.8f,0x77603e);
+    }
+    Block(0,11,-1,5.3f,5,5.6f,0xc99b71);
+    Block(0,11,-3.8f,1.1f,1.2f,1.1f,0xb6835e);
+    // Rolled brim, flared skirt and tapered crown of a pressed steel helmet.
+    Vector3 Rim(int i,float r,float y){
+      double a=i*Math.PI/5;
+      return new Vector3((float)Math.Sin(a)*r,y,(float)Math.Cos(a)*r*1.1f-1);
+    }
+    for(int i=0;i<10;i++){
+      Quad(Rim(i,4.2f,12),Rim(i+1,4.2f,12),Rim(i+1,4.2f,12.7f),Rim(i,4.2f,12.7f),0x292d27);
+      Quad(Rim(i,4.2f,12.7f),Rim(i+1,4.2f,12.7f),Rim(i+1,3.5f,13.5f),Rim(i,3.5f,13.5f),0x858b76);
+      Quad(Rim(i,3.5f,13.5f),Rim(i+1,3.5f,13.5f),Rim(i+1,2.5f,15.5f),Rim(i,2.5f,15.5f),0x616956);
+    }
+    for(int i=1;i<9;i+=2)
+      Quad(Rim(0,2.5f,15.5f),Rim(i,2.5f,15.5f),Rim(i+1,2.5f,15.5f),Rim(i+2,2.5f,15.5f),0x899077);
+    // The off hand supports the fore-end, the trigger hand stays near the stock.
+    for(int side=-1;side<=1;side+=2){
+      float reach=side<0?9:5;
+      Block(side*4.6f,7,-reach*.5f,3.5f,3.7f,reach+2,0x717e5b);
+      Block(side*3.5f,7, -reach,4,3,3,0x83886a);
+      Block(side*1.4f,7.5f,-reach,2.5f,2.2f,2.5f,0xc29264);
+    }
+    Block(0,8,-6,2.1f,2.5f,9,0x794627);
+    Block(0,8.6f,-7,1.6f,1.8f,7,0x383d38);
+    Block(0,8,-13.5f,1.5f,1.5f,8,0x282e2c);
+    Block(0,8,-17,2,2,2,0x444640);
+    Block(0,9.3f,-15,1,1.6f,1,0x808877);
   }
 
   void NozzleOperator()
